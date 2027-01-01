@@ -99,10 +99,11 @@
 <body>
 <header>
   <div class="brand">
-    <h1>S3 Playground <span class="badge">v1.1.0 · WASM</span></h1>
+    <h1>S3 Playground <span class="badge">v1.3.0 · WASM</span></h1>
     <p>Compile e execute S3 no navegador — WebAssembly nativo (<code>.wasm</code>) ou emulador de diagnóstico, sem servidor.</p>
   </div>
   <nav class="nav" aria-label="Navegação">
+    <button id="demo-158" type="button" title="Carregar e rodar camada de inferência ternária 1.58-bit (BitNet) em WebAssembly">Demo 1.58-bit</button>
     <a href="docs.html">Docs &amp; Benchmarks</a>
     <button id="share" type="button" title="Copiar link compartilhável com este código">Copiar link</button>
     <button id="download-wasm" type="button" disabled title="Baixar módulo binário .wasm compilado">Baixar .wasm</button>
@@ -404,6 +405,33 @@ async function start() {
   $("status").className = "";
   $("status").textContent = `Pronto. Carregou em ${Math.round((Date.now() - started) / 1000)} s.`;
 }
+
+const DEMO_158_SOURCE = `# Inferencia Ternaria 1.58-bit (BitNet b1.58) em WebAssembly (.wasm)
+# Pesos em trit {-1, 0, +1}, ativacoes em tryte, acumulador checked i64 e escala f64.
+fn camada_ternaria(scale: f64) -> f64:
+    w: trit[8] = [1, -1, 0, 1, 1, -1, 0, 1]
+    x: tryte[8] = [120, 40, 300, 80, 50, 20, 99, 10]
+    mut acc: i64 = 0
+    for j: i64 in 0..8:
+        match w[j] <=> 0:
+            -1:
+                acc -= to_i64(x[j])
+            0:
+                acc = acc
+            1:
+                acc += to_i64(x[j])
+    return scale * to_f64(acc)
+
+fn main() -> f64:
+    return camada_ternaria(0.5)
+`;
+$("demo-158").onclick = () => {
+  $("source").value = DEMO_158_SOURCE;
+  $("opt").value = "O1";
+  $("engine").value = "wasm";
+  syncEditor();
+  if (!$("run").disabled) executeCurrent();
+};
 
 $("run").onclick = () => { executeCurrent(); };
 start().catch((error) => fail(error.message || String(error)));

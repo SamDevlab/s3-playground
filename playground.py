@@ -55,7 +55,7 @@ def compile_wasm(
         }
     assembly = _safe_assembly_text(compilation)
     try:
-        from labs.wasm.backends.wasm_core import compile_source_to_wasm
+        from bootstrap.s3.backends.wasm_core import compile_source_to_wasm
 
         artifact = compile_source_to_wasm(
             source,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 v1.1.0 — Documentação Rápida e Benchmarks Reais</title>
+<title>S3 v1.3.0 — Documentação Rápida e Benchmarks Reais</title>
 <meta name="description" content="Guia rápido da linguagem S3 (ternário balanceado), pipeline do compilador, benchmarks nativos Linux x86-64/AVX2 contra GCC e Rust, e compilação WebAssembly.">
 <style>
   :root {
@@ -37,17 +37,17 @@
 <body>
 <header>
   <div>
-    <h1>S3 v1.1.0 — Docs &amp; Benchmarks</h1>
+    <h1>S3 v1.3.0 — Docs &amp; Benchmarks</h1>
     <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked e geração nativa x86-64 / AVX2 / WebAssembly.</p>
   </div>
   <a class="btn" href="index.html">← Abrir Playground</a>
 </header>
 <main>
   <div class="cards">
-    <div class="card"><strong>6 / 6</strong><span>Kernels C-ABI com 0 regressões vs GCC -O1 e Rust -O1</span></div>
-    <div class="card"><strong>2,3 – 3,1 KB</strong><span>ELF <code>.so</code> x86-64 (4,8×–6,5× menor que GCC -O1)</span></div>
-    <div class="card"><strong>5 / 5 AVX2</strong><span>Mais rápido que GCC -O2 -mavx2 em 4.096 f64</span></div>
-    <div class="card"><strong>417 B .wasm</strong><span>Módulos WebAssembly reais rodando direto no browser</span></div>
+    <div class="card"><strong>74× – 110×</strong><span>Inferência ternária 1.58-bit AVX2 (3,2×–7,6× mais rápida que GCC -O3)</span></div>
+    <div class="card"><strong>10,4× – 11,0×</strong><span>Mesmo layout <code>i64</code> (supera GCC -O2 e NumPy em 1024² e 2048²)</span></div>
+    <div class="card"><strong>10× vs JS</strong><span>WebAssembly estruturado: 1,27 ms (3,25× mais rápido que JS Number!)</span></div>
+    <div class="card"><strong>2,3 – 3,1 KB</strong><span>ELF <code>.so</code> x86-64 (4,8×–6,5× menor que GCC -O1) · 6/6 sem regressão</span></div>
   </div>
 
   <h2>Guia rápido da sintaxe S3 (V0.6)</h2>
@@ -67,6 +67,26 @@ fn main() -&gt; i64:
     res -= 4
     res *= 2
     return res</pre>
+
+  <h2>Inferência Ternária 1.58-bit (BitNet) — v1.2.0 → v1.3.0 (1024×1024 e 2048×2048)</h2>
+  <p>Campanha pareada completa via CLI oficial (<code>s3 ffi-build</code> e <code>s3 build-wasm</code>, 31 amostras pareadas, paridade bit-a-bit 100%, orçamento exato de instruções e aritmética checked preservados). Comparação justa por layout contra GCC 13.3 <code>-O2/-O3 -mavx2</code>, NumPy 2.5.5 e Node v24 (JS <code>BigInt64Array</code> e <code>Number</code>).</p>
+  <table>
+    <thead>
+      <tr><th>Implementação</th><th>Layout / Alvo</th><th class="num">1024×1024</th><th class="num">2048×2048</th><th class="num">Ganho vs v1.2.0</th><th>Comparação justa</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>s3_base_mul</code></td><td><code>i64</code> padrão (v1.2.0)</td><td class="num">12,762 ms</td><td class="num">55,813 ms</td><td class="num">1,00×</td><td>Baseline histórico CLI padrão</td></tr>
+      <tr><td><code>s3_i64_mul</code></td><td><code>i64</code> (<code>loop-hybrid --selective-hp</code>)</td><td class="num win">1,224 ms</td><td class="num win">5,067 ms</td><td class="num win">10,4× – 11,0×</td><td class="win">1,30×–1,50× GCC -O2 · 1,52× NumPy (2048²)</td></tr>
+      <tr><td><code>c_o2</code> / <code>c_o3</code> / <code>numpy</code></td><td><code>i64</code> (referências)</td><td class="num">1,59 / 1,38 / 1,59 ms</td><td class="num">7,61 / 5,49 / 7,71 ms</td><td class="num">—</td><td>Referências <code>i64</code></td></tr>
+      <tr><td><code>s3_trit_match</code></td><td><code>&amp;[trit]</code> × <code>&amp;[tryte]</code> AVX2</td><td class="num win">0,173 ms</td><td class="num win">0,771 ms</td><td class="num win">107,8× – 110,2×</td><td class="win">3,62×–4,22× GCC -O3 empacotado</td></tr>
+      <tr><td><code>s3_trit_mul</code></td><td><code>&amp;[trit]</code> × <code>&amp;[tryte]</code> AVX2</td><td class="num win">0,196 ms</td><td class="num win">0,753 ms</td><td class="num win">65,3× – 74,1×</td><td class="win">3,20×–4,31× GCC -O3 · 10,2× NumPy</td></tr>
+      <tr><td><code>c_packed_o3</code></td><td><code>int8</code> × <code>int16</code> (GCC -O3)</td><td class="num">0,626 ms</td><td class="num">3,249 ms</td><td class="num">—</td><td>Referência C empacotada</td></tr>
+      <tr><td><code>s3_bitnet2b</code></td><td><strong>2-bit</strong> (32 trits/i64, AVX2)</td><td class="num win">0,209 ms</td><td class="num win">1,173 ms</td><td class="num win">47,6× – 61,0×</td><td class="win">6,60×–7,60× GCC -O3 2-bit · 32× menos RAM</td></tr>
+      <tr><td><code>c_bitnet2b_o3</code></td><td><strong>2-bit</strong> (GCC -O3 -mavx2)</td><td class="num">1,590 ms</td><td class="num">7,745 ms</td><td class="num">—</td><td>Referência C 2-bit</td></tr>
+      <tr><td><code>wasm_s3_trit_mul</code></td><td>WASM <code>trit</code>/<code>tryte</code> (Node V8)</td><td class="num win">1,268 ms</td><td class="num win">6,467 ms</td><td class="num win">9,99× vs JS</td><td class="win">3,25× mais rápido que JS Number (4,12 ms)</td></tr>
+      <tr><td><code>wasm_s3_mul</code></td><td>WASM <code>i64</code> (Node V8)</td><td class="num win">2,659 ms</td><td class="num win">12,954 ms</td><td class="num win">4,76× vs JS</td><td class="win">1,55× mais rápido que JS Number · 6,5 KB .wasm</td></tr>
+    </tbody>
+  </table>
 
   <h2>Benchmark Nativo C-ABI — 6 Kernels (S3 vs GCC 13.3 -O1 e Rust 1.100.1 -O1)</h2>
   <p>Medição in-process via C ABI no Linux x86-64 (WSL, 21 amostras pareadas, 6/6 paridade bit-a-bit, orçamento exato de instruções e aritmética checked ativos).</p>
