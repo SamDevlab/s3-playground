@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S3 v1.5.0 — Mini-LLM BitNet b1.58 ao vivo em WebAssembly SIMD (v128)</title>
+<meta name="description" content="Transformer causal BitNet b1.58 completo (KV-Cache + Atenção Multi-Head + pesos 2-bit empacotados) escrito em S3 puro, compilado para WebAssembly SIMD (v128) e gerando código S3 ao vivo no navegador, sem servidor.">
+<style>
+  :root {
+    --ink: #18181b; --muted: #52525b; --line: #d4d4d8; --paper: #f8f8f6; --card: #ffffff;
+    --code-bg: #ffffff; --accent: #1f6f5b; --accent-hover: #175747; --accent-soft: #e6f4f0;
+    --bad: #b91c1c; --bad-bg: #fef2f2;
+  }
+  [data-theme="dark"] {
+    --ink: #f4f4f5; --muted: #a1a1aa; --line: #2e323c; --paper: #0f1117; --card: #161922;
+    --code-bg: #12151e; --accent: #2dd4bf; --accent-hover: #14b8a6; --accent-soft: #132a27;
+    --bad: #f87171; --bad-bg: #2a1417;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: var(--paper); transition: background .15s, color .15s; }
+  header, main, footer { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 21px; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); letter-spacing: .02em; }
+  header p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .nav a, button, select, input[type="text"] { font: inherit; font-size: 13.5px; padding: 6px 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; text-decoration: none; }
+  button, select { cursor: pointer; }
+  .nav a:hover, button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  [data-theme="dark"] button.primary { color: #0b1412; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  main { padding-top: 18px; padding-bottom: 28px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .card strong { display: block; font-size: 19px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .card span { font-size: 12.5px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .presets button { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 4px 9px; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  .controls label { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  textarea { width: 100%; height: 84px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--code-bg); color: var(--ink); font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+  pre.stream { margin: 0; padding: 12px; min-height: 220px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line); border-radius: 7px; background: var(--code-bg); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .prompt-span { color: var(--muted); }
+  .gen-span { color: var(--ink); }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; min-height: 24px; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .pill.neutral { background: var(--paper); color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 11.5px; text-transform: uppercase; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .win { color: var(--accent); font-weight: 600; }
+  #status { font-size: 12.5px; color: var(--muted); }
+  #status.error { color: var(--bad); }
+  footer { border-top: 1px solid var(--line); padding: 14px 20px 26px; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>S3 BitNet b1.58 Mini-LLM <span class="badge">v1.5.0 · WASM SIMD v128</span></h1>
+    <p>Transformer causal completo (KV-Cache + Atenção Multi-Head + 2-bit BitNet) escrito em S3 puro, rodando 100% no navegador em <code>.wasm</code> sem servidor.</p>
+  </div>
+  <nav class="nav" aria-label="Navegação">
+    <a href="index.html">← Playground S3</a>
+    <a href="docs.html">Docs &amp; Benchmarks</a>
+    <button id="theme" type="button">Tema</button>
+  </nav>
+</header>
+<main>
+  <div class="cards">
+    <div class="card"><strong id="card-wasm">34 KB .wasm</strong><span>Compilado de <code>bitnet_transformer_lm.s3</code> (0 dependências)</span></div>
+    <div class="card"><strong id="card-weights">80 KB (2-bit)</strong><span>327.680 pesos ternários <code>{-1,0,+1}</code> (32× menor que f64)</span></div>
+    <div class="card"><strong id="card-tps">—</strong><span>Velocidade ao vivo na sua CPU (S3 WASM SIMD <code>v128</code>)</span></div>
+    <div class="card"><strong id="card-speedup">—</strong><span>Ganho real ao vivo vs JavaScript 2-bit no mesmo modelo</span></div>
+  </div>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Prompt (código S3) <span id="status">Carregando .wasm e pesos 2-bit…</span></h2>
+      <div class="presets">
+        <button type="button" data-prompt="fn soma(">fn soma(</button>
+        <button type="button" data-prompt="fn fib(">fn fib(</button>
+        <button type="button" data-prompt="fn fatorial(">fn fatorial(</button>
+        <button type="button" data-prompt="fn bitnet_dot(">fn bitnet_dot(</button>
+        <button type="button" data-prompt="export fn bitnet_">export fn bitnet_</button>
+        <button type="button" data-prompt="fn sinal(">fn sinal(</button>
+      </div>
+      <textarea id="prompt" spellcheck="false">fn bitnet_dot(</textarea>
+      <div class="controls">
+        <label>Tokens: <select id="max-tokens"><option value="48">48</option><option value="72" selected>72</option><option value="96">96</option></select></label>
+        <label>Temperatura: <select id="temp"><option value="0" selected>0.0 (exato)</option><option value="0.3">0.3</option><option value="0.6">0.6</option></select></label>
+        <button class="primary" id="btn-gen" disabled>Gerar com S3 WASM SIMD</button>
+        <button id="btn-bench" disabled>Comparar S3 WASM vs JS</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">
+        Arquitetura: 2 camadas · <code>d_model=128</code> · 4 cabeças · <code>d_ff=256</code> · quantização online para <code>tryte [-364..+364]</code> · projeções <code>Q/K/V/O/Gate/Up/Down</code> em BitNet 2-bit (32 trits/<code>i64</code>) com <code>i32x4.dot_i16x8_s</code>.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2>Saída gerada ao vivo <span id="out-meta" style="font-weight:400;text-transform:none"></span></h2>
+      <div class="pills" id="gen-pills"></div>
+      <pre class="stream" id="output"></pre>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Benchmark ao vivo no seu navegador (64 tokens autoregressivos com KV-Cache)</h2>
+    <p style="font-size:13px;color:var(--muted);margin:0 0 8px">
+      Clique em <strong>Comparar S3 WASM vs JS</strong> para executar a mesma sequência causal de 64 tokens no módulo <code>.wasm</code> compilado pelo S3 e na referência equivalente em JavaScript 2-bit — conferindo a paridade numérica dos logits no final.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Motor (mesmos pesos 2-bit + KV-Cache)</th><th class="num">ms / token</th><th class="num">tokens / s</th><th class="num">Ganho</th><th class="num">Paridade máxima</th></tr>
+      </thead>
+      <tbody id="bench-body">
+        <tr><td colspan="5" style="color:var(--muted)">Aguardando execução do benchmark ao vivo…</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+<footer>
+  <span>S3 v1.5.0 · 100% client-side (zero Pyodide, zero servidor — apenas <code>bitnet_transformer_lm.wasm</code> + pesos 2-bit <code>S3BN</code>)</span>
+  <span><a href="https://github.com/SamDevlab/s3-language">GitHub SamDevlab/s3-language</a> · <a href="https://pypi.org/project/s3-bootstrap/">PyPI s3-bootstrap</a></span>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const FUEL = 10_000_000_000n;
+let model = null;
+let wasmStep = null;
+let jsStep = null;
+
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  $("theme").textContent = t === "dark" ? "Claro" : "Escuro";
+  try { localStorage.setItem("s3_theme", t); } catch (_) {}
+}
+const savedTheme = (() => { try { return localStorage.getItem("s3_theme"); } catch (_) { return null; } })();
+applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("theme").onclick = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+
+function encodeText(str) {
+  const out = [];
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    if (c === 10) out.push(0);
+    else if (c >= 32 && c <= 126) out.push(c - 31);
+  }
+  return out;
+}
+function decodeToken(t) {
+  if (t === 0) return "\n";
+  if (t >= 1 && t <= 95) return String.fromCharCode(t + 31);
+  return "";
+}
+
+function parseS3BN(buf) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  const magic = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+  if (magic !== "S3BN") throw new Error("Formato de pesos inválido: " + magic);
+  const nLayers = dv.getUint32(8, true);
+  const dModel = dv.getUint32(12, true);
+  const nHeads = dv.getUint32(16, true);
+  const dFf = dv.getUint32(20, true);
+  const vocabSize = dv.getUint32(24, true);
+  const maxSeq = dv.getUint32(28, true);
+  const wWords = dv.getUint32(32, true);
+  const eps = dv.getFloat32(36, true);
+  let off = 40;
+  function readF32AsF64(n) {
+    const f32 = new Float32Array(buf, off, n);
+    off += n * 4;
+    return Float64Array.from(f32);
+  }
+  const tokEmb = readF32AsF64(vocabSize * dModel);
+  const posEmb = readF32AsF64(maxSeq * dModel);
+  const gammas = readF32AsF64((2 * nLayers + 1) * dModel);
+  const alphas = readF32AsF64(nLayers * 7);
+  const w2b = new BigInt64Array(wWords);
+  for (let i = 0; i < wWords; i++) w2b[i] = dv.getBigInt64(off + i * 8, true);
+  return { nLayers, dModel, nHeads, dFf, vocabSize, maxSeq, wWords, eps, tokEmb, posEmb, gammas, alphas, w2b, totalBytes: buf.byteLength };
+}
+
+function quantAbsTryteJs(v) {
+  if (v >= 364.0) return 364;
+  let q = 0;
+  if (v >= 256.0) { q += 256; v -= 256.0; }
+  if (v >= 128.0) { q += 128; v -= 128.0; }
+  if (v >= 64.0)  { q += 64;  v -= 64.0;  }
+  if (v >= 32.0)  { q += 32;  v -= 32.0;  }
+  if (v >= 16.0)  { q += 16;  v -= 16.0;  }
+  if (v >= 8.0)   { q += 8;   v -= 8.0;   }
+  if (v >= 4.0)   { q += 4;   v -= 4.0;   }
+  if (v >= 2.0)   { q += 2;   v -= 2.0;   }
+  if (v >= 1.0)   { q += 1; }
+  return q;
+}
+
+function buildJsRunner(m) {
+  const { nLayers, dModel, nHeads, dFf, vocabSize, maxSeq, eps, tokEmb, posEmb, gammas, alphas, w2b } = m;
+  const w32 = new Uint32Array(w2b.buffer);
+  const headDim = dModel / nHeads;
+  const invSqrtHd = 1.0 / Math.sqrt(headDim);
+  const wordsD = dModel >> 5, wordsFf = dFf >> 5;
+  const wDd = dModel * wordsD, wFd = dFf * wordsD, wDf = dModel * wordsFf;
+  const layerWords = 4 * wDd + 2 * wFd + wDf;
+
+  const kCache = new Float64Array(nLayers * maxSeq * dModel);
+  const vCache = new Float64Array(nLayers * maxSeq * dModel);
+  const x = new Float64Array(dModel), norm = new Float64Array(dModel), q = new Float64Array(dModel);
+  const attnOut = new Float64Array(dModel), mid = new Float64Array(dFf), scores = new Float64Array(maxSeq);
+  const sq = new Int16Array(Math.max(dModel, dFf)), acc1 = new Float64Array(dFf), acc2 = new Float64Array(dFf);
+  const logits = new Float64Array(vocabSize);
+
+  function rmsnorm(inp, gOff, out) {
+    let ss = 0.0; for (let i = 0; i < dModel; i++) ss += inp[i] * inp[i];
+    const inv = 1.0 / Math.sqrt(ss / dModel + eps);
+    for (let i = 0; i < dModel; i++) out[i] = inp[i] * inv * gammas[gOff + i];
+  }
+  function quantTryte(inp, d) {
+    let am = 0.0;
+    for (let i = 0; i < d; i++) { const a = inp[i] < 0 ? -inp[i] : inp[i]; if (a > am) am = a; }
+    if (am <= 0.0) { sq.fill(0, 0, d); return 0.0; }
+    const inv = 364.0 / am;
+    for (let i = 0; i < d; i++) { const s = inp[i] * inv; sq[i] = s >= 0 ? quantAbsTryteJs(s + 0.5) : -quantAbsTryteJs(-s + 0.5); }
+    return am / 364.0;
+  }
+  function linear2b(wOff, yOut, rows, cols) {
+    const words = cols >> 5;
+    for (let r = 0; r < rows; r++) {
+      let acc = 0; const wb = wOff + r * words;
+      for (let k = 0; k < words; k++) {
+        const idx = (wb + k) << 1; let lo = w32[idx] >>> 0, hi = w32[idx + 1] >>> 0; const xb = k << 5;
+        for (let b = 0; b < 16; b++) { acc += ((lo & 3) - 1) * sq[xb + b]; lo >>>= 2; }
+        for (let b = 0; b < 16; b++) { acc += ((hi & 3) - 1) * sq[xb + 16 + b]; hi >>>= 2; }
+      }
+      yOut[r] = acc;
+    }
+  }
+  return function step(tokenId, pos) {
+    const tb = tokenId * dModel, pb = pos * dModel;
+    for (let i = 0; i < dModel; i++) x[i] = tokEmb[tb + i] + posEmb[pb + i];
+    for (let l = 0; l < nLayers; l++) {
+      const lwb = l * layerWords, lab = l * 7, lkv = l * maxSeq * dModel, kvPos = lkv + pos * dModel;
+      rmsnorm(x, (l * 2) * dModel, norm);
+      const sca = quantTryte(norm, dModel);
+      linear2b(lwb, acc1, dModel, dModel); linear2b(lwb + wDd, acc2, dModel, dModel);
+      const sqs = sca * alphas[lab], sks = sca * alphas[lab + 1];
+      for (let i = 0; i < dModel; i++) { q[i] = acc1[i] * sqs; kCache[kvPos + i] = acc2[i] * sks; }
+      linear2b(lwb + 2 * wDd, acc1, dModel, dModel);
+      const svs = sca * alphas[lab + 2];
+      for (let i = 0; i < dModel; i++) vCache[kvPos + i] = acc1[i] * svs;
+      const seqLen = pos + 1;
+      for (let h = 0; h < nHeads; h++) {
+        const ho = h * headDim; let maxS = -1e9;
+        for (let t = 0; t < seqLen; t++) {
+          let dot = 0.0; const kb = lkv + t * dModel + ho;
+          for (let di = 0; di < headDim; di++) dot += q[ho + di] * kCache[kb + di];
+          const sc = dot * invSqrtHd; scores[t] = sc; if (sc > maxS) maxS = sc;
+        }
+        let sumE = 0.0;
+        for (let t = 0; t < seqLen; t++) { const e = Math.exp(scores[t] - maxS); scores[t] = e; sumE += e; }
+        const invSum = 1.0 / sumE;
+        for (let di = 0; di < headDim; di++) attnOut[ho + di] = 0.0;
+        for (let t = 0; t < seqLen; t++) {
+          const p = scores[t] * invSum; const vb = lkv + t * dModel + ho;
+          for (let di = 0; di < headDim; di++) attnOut[ho + di] += p * vCache[vb + di];
+        }
+      }
+      const sco = quantTryte(attnOut, dModel);
+      linear2b(lwb + 3 * wDd, acc1, dModel, dModel);
+      const sos = sco * alphas[lab + 3];
+      for (let i = 0; i < dModel; i++) x[i] += acc1[i] * sos;
+      rmsnorm(x, (l * 2 + 1) * dModel, norm);
+      const scf = quantTryte(norm, dModel);
+      linear2b(lwb + 4 * wDd, acc1, dFf, dModel); linear2b(lwb + 4 * wDd + wFd, acc2, dFf, dModel);
+      const sgs = scf * alphas[lab + 4], sus = scf * alphas[lab + 5];
+      for (let j = 0; j < dFf; j++) { const gv = acc1[j] * sgs; mid[j] = gv > 0.0 ? gv * gv * (acc2[j] * sus) : 0.0; }
+      const scm = quantTryte(mid, dFf);
+      linear2b(lwb + 4 * wDd + 2 * wFd, acc1, dModel, dFf);
+      const sds = scm * alphas[lab + 6];
+      for (let i = 0; i < dModel; i++) x[i] += acc1[i] * sds;
+    }
+    rmsnorm(x, (nLayers * 2) * dModel, norm);
+    for (let v = 0; v < vocabSize; v++) {
+      let d = 0.0; const eb = v * dModel;
+      for (let k = 0; k < dModel; k++) d += norm[k] * tokEmb[eb + k];
+      logits[v] = d;
+    }
+    return logits;
+  };
+}
+
+async function buildWasmRunner(wasmBuf, m) {
+  const { instance } = await WebAssembly.instantiate(wasmBuf);
+  const mem = instance.exports.memory;
+  let cur = (Number(instance.exports.s3_heap_base.value) + 63) & ~63;
+  function alloc(n) {
+    const off = cur; cur = (cur + n + 63) & ~63;
+    if (cur > mem.buffer.byteLength) mem.grow(Math.ceil((cur - mem.buffer.byteLength) / 65536));
+    return off;
+  }
+  const { nLayers, dModel, nHeads, dFf, vocabSize, maxSeq, eps, tokEmb, posEmb, gammas, alphas, w2b } = m;
+  const tokO = alloc(tokEmb.length * 8), posO = alloc(posEmb.length * 8), gamO = alloc(gammas.length * 8);
+  const wO = alloc(w2b.length * 8), alpO = alloc(alphas.length * 8);
+  const kvLen = nLayers * maxSeq * dModel;
+  const kO = alloc(kvLen * 8), vO = alloc(kvLen * 8);
+  const sfLen = 4 * dModel + dFf + maxSeq;
+  const sfO = alloc(sfLen * 8), sqO = alloc(Math.max(dModel, dFf) * 2), saO = alloc(2 * dFf * 8), loO = alloc(vocabSize * 8);
+  new Float64Array(mem.buffer, tokO, tokEmb.length).set(tokEmb);
+  new Float64Array(mem.buffer, posO, posEmb.length).set(posEmb);
+  new Float64Array(mem.buffer, gamO, gammas.length).set(gammas);
+  new BigInt64Array(mem.buffer, wO, w2b.length).set(w2b);
+  new Float64Array(mem.buffer, alpO, alphas.length).set(alphas);
+  return function step(tokenId, pos) {
+    instance.exports.s3_set_fuel(FUEL);
+    const rc = instance.exports.bitnet_lm_forward_token(
+      BigInt(tokO), BigInt(tokEmb.length), BigInt(posO), BigInt(posEmb.length), BigInt(gamO), BigInt(gammas.length),
+      BigInt(wO), BigInt(w2b.length), BigInt(alpO), BigInt(alphas.length),
+      BigInt(kO), BigInt(kvLen), BigInt(vO), BigInt(kvLen),
+      BigInt(sfO), BigInt(sfLen), BigInt(sqO), BigInt(Math.max(dModel, dFf)),
+      BigInt(saO), BigInt(2 * dFf), BigInt(loO), BigInt(vocabSize),
+      BigInt(tokenId), BigInt(pos), BigInt(nLayers), BigInt(dModel), BigInt(nHeads),
+      BigInt(dFf), BigInt(vocabSize), BigInt(maxSeq), eps
+    );
+    if (rc !== 0n) throw new Error("WASM rc=" + rc);
+    return new Float64Array(mem.buffer, loO, vocabSize);
+  };
+}
+
+function sampleLogits(logits, temp) {
+  if (temp <= 0.001) {
+    let bi = 0, bv = logits[0];
+    for (let i = 1; i < logits.length; i++) if (logits[i] > bv) { bv = logits[i]; bi = i; }
+    return bi;
+  }
+  let maxV = logits[0];
+  for (let i = 1; i < logits.length; i++) if (logits[i] > maxV) maxV = logits[i];
+  const probs = new Float64Array(logits.length);
+  let sum = 0.0;
+  for (let i = 0; i < logits.length; i++) { const e = Math.exp((logits[i] - maxV) / temp); probs[i] = e; sum += e; }
+  let r = Math.random() * sum;
+  for (let i = 0; i < probs.length; i++) { r -= probs[i]; if (r <= 0) return i; }
+  return probs.length - 1;
+}
+
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+function runGenerate() {
+  const promptText = $("prompt").value || "fn soma(";
+  const maxGen = Number($("max-tokens").value);
+  const temp = Number($("temp").value);
+  const ids = encodeText(promptText);
+  if (!ids.length) ids.push(1);
+  const limit = Math.min(ids.length, model.maxSeq - 2);
+  let logits = null;
+  const t0 = performance.now();
+  for (let pos = 0; pos < limit; pos++) logits = wasmStep(ids[pos], pos);
+  let genText = "";
+  const steps = Math.min(maxGen, model.maxSeq - limit);
+  let generated = 0;
+  for (let g = 0; g < steps; g++) {
+    const nxt = sampleLogits(logits, temp);
+    genText += decodeToken(nxt);
+    generated++;
+    const pos = limit + g;
+    if (pos + 1 >= model.maxSeq) break;
+    logits = wasmStep(nxt, pos);
+  }
+  const elapsed = performance.now() - t0;
+  const totalSteps = limit + generated;
+  const msTok = elapsed / totalSteps;
+  const tps = 1000.0 / msTok;
+  $("card-tps").textContent = `${Math.round(tps)} tok/s`;
+  $("gen-pills").innerHTML = [
+    `<span class="pill">${Math.round(tps)} tok/s</span>`,
+    `<span class="pill neutral">${msTok.toFixed(2)} ms/tok</span>`,
+    `<span class="pill neutral">${totalSteps} passos (KV-Cache)</span>`,
+    `<span class="pill neutral">${elapsed.toFixed(1)} ms total</span>`,
+  ].join("");
+  $("out-meta").textContent = `S3 WASM SIMD v128 · ${generated} novos tokens`;
+  $("output").innerHTML = `<span class="prompt-span">${esc(promptText)}</span><span class="gen-span">${esc(genText)}</span>`;
+}
+
+function runBenchmark() {
+  const seqN = 64;
+  // Warmup + parity check
+  let tokW = 12, tokJ = 12, maxErr = 0.0;
+  for (let pos = 0; pos < 16; pos++) {
+    const lw = wasmStep(tokW, pos), lj = jsStep(tokJ, pos);
+    for (let v = 0; v < model.vocabSize; v++) {
+      const e = Math.abs(lw[v] - lj[v]);
+      if (e > maxErr) maxErr = e;
+    }
+    tokW = sampleLogits(lw, 0); tokJ = sampleLogits(lj, 0);
+  }
+  const reps = 5;
+  const wSamples = [], jSamples = [];
+  for (let r = 0; r < reps; r++) {
+    let t = 12, t0 = performance.now();
+    for (let p = 0; p < seqN; p++) t = sampleLogits(wasmStep(t, p), 0);
+    wSamples.push((performance.now() - t0) / seqN);
+    t = 12; t0 = performance.now();
+    for (let p = 0; p < seqN; p++) t = sampleLogits(jsStep(t, p), 0);
+    jSamples.push((performance.now() - t0) / seqN);
+  }
+  wSamples.sort((a, b) => a - b); jSamples.sort((a, b) => a - b);
+  const wMs = wSamples[Math.floor(reps / 2)], jMs = jSamples[Math.floor(reps / 2)];
+  const ratio = jMs / wMs;
+  $("card-tps").textContent = `${Math.round(1000 / wMs)} tok/s`;
+  $("card-speedup").textContent = `${ratio.toFixed(1)}× vs JS`;
+  $("bench-body").innerHTML = `
+    <tr><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>bitnet_transformer_lm.wasm</code>)</td><td class="num win">${wMs.toFixed(3)} ms</td><td class="num win">${Math.round(1000 / wMs)} tok/s</td><td class="num win">${ratio.toFixed(2)}×</td><td class="num win">${maxErr.toExponential(2)}</td></tr>
+    <tr><td>JavaScript 2-bit (mesmos pesos e KV-Cache)</td><td class="num">${jMs.toFixed(3)} ms</td><td class="num">${Math.round(1000 / jMs)} tok/s</td><td class="num">1.00×</td><td class="num">ref</td></tr>
+  `;
+}
+
+async function init() {
+  const t0 = performance.now();
+  const [wasmRes, binRes] = await Promise.all([
+    fetch("dist/bitnet_transformer_lm.wasm"),
+    fetch("dist/bitnet_s3_lm.bin"),
+  ]);
+  if (!wasmRes.ok || !binRes.ok) throw new Error("Falha ao carregar artefatos do modelo");
+  const [wasmBuf, binBuf] = await Promise.all([wasmRes.arrayBuffer(), binRes.arrayBuffer()]);
+  model = parseS3BN(binBuf);
+  wasmStep = await buildWasmRunner(wasmBuf, model);
+  jsStep = buildJsRunner(model);
+  $("card-wasm").textContent = `${(wasmBuf.byteLength / 1024).toFixed(1)} KB .wasm`;
+  $("card-weights").textContent = `${Math.round(model.w2b.byteLength / 1024)} KB (2-bit)`;
+  $("status").textContent = `Pronto em ${Math.round(performance.now() - t0)} ms (${(binBuf.byteLength / 1024).toFixed(0)} KB total).`;
+  $("btn-gen").disabled = false;
+  $("btn-bench").disabled = false;
+  runGenerate();
+  runBenchmark();
+}
+
+document.querySelectorAll(".presets button").forEach((b) => {
+  b.onclick = () => { $("prompt").value = b.dataset.prompt; if (wasmStep) runGenerate(); };
+});
+$("btn-gen").onclick = runGenerate;
+$("btn-bench").onclick = runBenchmark;
+init().catch((err) => {
+  $("status").className = "error";
+  $("status").textContent = "Erro: " + (err.message || String(err));
+});
+</script>
+</body>
+</html>

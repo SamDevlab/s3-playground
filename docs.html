@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 v1.4.0 — Documentação Rápida e Benchmarks Reais</title>
+<title>S3 v1.5.0 — Documentação Rápida e Benchmarks Reais</title>
 <meta name="description" content="Guia rápido da linguagem S3 (ternário balanceado), pipeline do compilador, benchmarks nativos Linux x86-64/AVX2 contra GCC e Rust, e compilação WebAssembly.">
 <style>
   :root {
@@ -37,18 +37,36 @@
 <body>
 <header>
   <div>
-    <h1>S3 v1.4.0 — Docs &amp; Benchmarks</h1>
-    <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked, AVX2, WebAssembly SIMD (<code>v128</code>) e Bloco Transformer BitNet b1.58.</p>
+    <h1>S3 v1.5.0 — Docs &amp; Benchmarks</h1>
+    <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked, AVX2, WebAssembly SIMD (<code>v128</code>) e Transformer Causal BitNet b1.58.</p>
   </div>
-  <a class="btn" href="index.html">← Abrir Playground</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="bitnet.html">BitNet LLM ao vivo</a>
+    <a class="btn" href="index.html">← Abrir Playground</a>
+  </div>
 </header>
 <main>
   <div class="cards">
+    <div class="card"><strong>2.381 / 3.331 tok/s</strong><span>Mini-LLM BitNet b1.58 completo (WASM SIMD / AVX2, 80 KB 2-bit)</span></div>
+    <div class="card"><strong>575 / 921 tok/s</strong><span>Transformer 4L 2,62M trits (640 KB 2-bit): 2,58× JS · 2,63× NumPy</span></div>
     <div class="card"><strong>0,086 ms (96× vs JS)</strong><span>WebAssembly SIMD <code>v128</code> em 1024²/2048² (18,6× vs JS Number)</span></div>
-    <div class="card"><strong>943 tok/s em WASM</strong><span>Bloco BitNet FFN 6,3M pesos (1,5 MB 2-bit): 6,2× vs JS · 2,5× vs NumPy</span></div>
-    <div class="card"><strong>700 tok/s x86 AVX2</strong><span>Mesmo fonte S3 em <code>.so</code>: 6,1× vs GCC -O3 · 32× menos RAM</span></div>
-    <div class="card"><strong>pip install s3-bootstrap</strong><span>Publicado no PyPI via OIDC · 2,3–3,1 KB ELF <code>.so</code> · 0 regressões</span></div>
+    <div class="card"><strong>s3 demo-bitnet</strong><span><code>pip install s3-bootstrap</code> · reproduza em 1 comando na sua máquina</span></div>
   </div>
+
+  <h2>S3 v1.5.0 — Transformer Causal BitNet b1.58 Completo (KV-Cache + Atenção Multi-Head)</h2>
+  <p>Um único código S3 de 260 linhas (<code>bitnet_transformer_lm.s3</code>) compila para WebAssembly SIMD <code>v128</code> (<code>34,2 KB .wasm</code>, zero imports) e Linux x86-64 AVX2 (<code>114 KB .so</code>), rodando geração autoregressiva com KV-Cache, softmax determinístico, quantização online <code>tryte</code> e projeções 2-bit <code>Q/K/V/O/Gate/Up/Down</code> (paridade &le; 2,53&times;10<sup>&minus;14</sup>). <a href="bitnet.html"><strong>Testar ao vivo no navegador →</strong></a></p>
+  <table>
+    <thead>
+      <tr><th>Modelo (pesos 2-bit vs f64)</th><th>Implementação</th><th class="num">ms / token</th><th class="num">tokens / s</th><th class="num">vs NumPy</th><th class="num">vs JS 2-bit</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code>)</td><td class="num win">0,300 ms</td><td class="num win">3.331 tok/s</td><td class="num win">2,20×</td><td class="num win">1,84×</td></tr>
+      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>34,2 KB</code>)</td><td class="num win">0,420 ms</td><td class="num win">2.381 tok/s</td><td class="num win">1,57×</td><td class="num win">1,31×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code>)</td><td class="num win">1,086 ms</td><td class="num win">921 tok/s</td><td class="num win">2,63×</td><td class="num win">4,14×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>34,2 KB</code>)</td><td class="num win">1,739 ms</td><td class="num win">575 tok/s</td><td class="num win">1,64×</td><td class="num win">2,58×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (referências)</td><td>NumPy <code>f64</code> / JS 2-bit (V8)</td><td class="num">2,86 / 4,49 ms</td><td class="num">350 / 223 tok/s</td><td class="num">1,00×</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
 
   <h2>S3 v1.4.0 — WebAssembly SIMD (<code>v128</code>) &amp; Bloco Transformer BitNet b1.58</h2>
   <p>Campanha pareada de 31 amostras (Node <code>v24.21.0</code>, GCC 13.3 <code>-O3 -march=native</code>, NumPy 2.5.5, paridade numérica &le; 3,55&times;10<sup>&minus;15</sup> e contabilidade exata de fuel). Um único código S3 (<code>bitnet_transformer_block.s3</code>) compila para Linux x86-64 AVX2 (<code>.so</code> 44,3 KB) e WebAssembly SIMD <code>v128</code> (<code>.wasm</code> 18,9 KB).</p>
