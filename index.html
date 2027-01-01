@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S3 playground</title>
+<meta name="claude:search" content="Página que compila e roda programas da linguagem S3 no navegador. A pessoa escolhe um exemplo ou escreve código, aperta Rodar e vê o resultado e o assembly do S3. Interface simples de editor com duas colunas.">
+<style>
+  :root { --ink: #1d1d1b; --muted: #6b6a66; --line: #d9d6cf; --paper: #fbfaf7; --accent: #2f5d50; --bad: #9b2c2c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+  header, main { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 20px; padding-bottom: 40px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); background: #fff; border-radius: 4px; }
+  button.run { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; }
+  textarea, pre { width: 100%; font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+  textarea { height: 420px; padding: 12px; resize: vertical; tab-size: 4; }
+  pre { margin: 0; padding: 12px; min-height: 60px; white-space: pre-wrap; overflow: auto; }
+  #assembly { height: 340px; color: var(--muted); }
+  #status { color: var(--muted); font-size: 13px; }
+  .error { color: var(--bad); }
+  h2 { font-size: 14px; margin: 14px 0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>S3 playground</h1>
+  <p>Escreva um programa S3 e rode no navegador. O compilador e o emulador rodam aqui, sem servidor.</p>
+</header>
+<main>
+  <section>
+    <div class="bar">
+      <select id="example" aria-label="Exemplo"></select>
+      <select id="opt" aria-label="Otimização"><option>O0</option><option>O1</option></select>
+      <button class="run" id="run" disabled>Rodar</button>
+      <span id="status">Carregando o compilador…</span>
+    </div>
+    <textarea id="source" spellcheck="false" aria-label="Código S3"></textarea>
+  </section>
+  <section>
+    <h2>Resultado</h2>
+    <pre id="result"></pre>
+    <h2>Assembly do S3</h2>
+    <pre id="assembly"></pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.27.8/full/";
+const PYODIDE_MB = 13.8; // pyodide.asm.wasm, python_stdlib.zip, pyodide.asm.js and the lock file of 0.27.8
+const GIVE_UP_SECONDS = 120;
+let runProgram = null;
+let failed = false;
+
+function fail(reason) {
+  if (failed || runProgram) return;
+  failed = true;
+  $("status").className = "error";
+  $("status").textContent = "Não carregou: " + reason;
+}
+
+// A content security policy refuses a download without rejecting Pyodide's promise, so the page
+// would wait forever; the browser does report the refusal as this event, with the blocked address.
+document.addEventListener("securitypolicyviolation", (event) => {
+  fail(`o navegador bloqueou ${event.blockedURI || "um arquivo"} pela regra de segurança da página (${event.effectiveDirective}).`);
+});
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(`não foi possível baixar ${src}`));
+    document.head.append(script);
+  });
+}
+
+async function start() {
+  const manifest = await (await fetch("dist/manifest.json")).json();
+  for (const name of Object.keys(manifest.examples)) $("example").add(new Option(name, name));
+  $("source").value = Object.values(manifest.examples)[0];
+  $("example").onchange = () => { $("source").value = manifest.examples[$("example").value]; };
+
+  const indexURL = manifest.pyodide_index ? new URL(manifest.pyodide_index, location.href).href : PYODIDE_CDN;
+  const megabytes = manifest.pyodide_bytes ? (manifest.pyodide_bytes / 1e6).toFixed(1) : PYODIDE_MB.toFixed(1);
+  const started = Date.now();
+  const timer = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (seconds >= GIVE_UP_SECONDS) {
+      clearInterval(timer);
+      fail(`o Python do navegador (${megabytes} MB) não terminou de carregar em ${GIVE_UP_SECONDS} segundos. A conexão pode estar lenta, ou o navegador não executa WebAssembly nesta página.`);
+    } else if (!failed) {
+      $("status").textContent = `Baixando o Python do navegador, cerca de ${megabytes} MB… ${seconds} s`;
+    }
+  }, 1000);
+
+  try {
+    await loadScript(indexURL + "pyodide.js");
+    const pyodide = await loadPyodide({ indexURL });
+    if (failed) return;
+    $("status").textContent = "Preparando o compilador do S3…";
+    const wheel = manifest.wheel_b64
+      ? Uint8Array.from(atob(manifest.wheel_b64), (c) => c.charCodeAt(0))
+      : new Uint8Array(await (await fetch("dist/" + manifest.wheel)).arrayBuffer());
+    pyodide.unpackArchive(wheel, "wheel");
+    pyodide.FS.writeFile("/home/pyodide/playground.py", await (await fetch("playground.py")).text());
+    runProgram = pyodide.runPython("import playground; playground.run");
+  } finally {
+    clearInterval(timer);
+  }
+  $("run").disabled = false;
+  $("status").className = "";
+  $("status").textContent = `Pronto. Carregou em ${Math.round((Date.now() - started) / 1000)} s.`;
+}
+
+$("run").onclick = () => {
+  const output = runProgram($("source").value, $("opt").value).toJs({ dict_converter: Object.fromEntries });
+  $("result").className = output.ok ? "" : "error";
+  $("result").textContent = output.ok ? "program returned: " + output.result : output.error;
+  $("assembly").textContent = output.assembly;
+};
+
+start().catch((error) => fail(error.message || String(error)));
+</script>
+</body>
+</html>
