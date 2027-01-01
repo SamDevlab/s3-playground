@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S3 v1.1.0 — Documentação Rápida e Benchmarks Reais</title>
+<meta name="description" content="Guia rápido da linguagem S3 (ternário balanceado), pipeline do compilador, benchmarks nativos Linux x86-64/AVX2 contra GCC e Rust, e compilação WebAssembly.">
+<style>
+  :root {
+    --ink: #18181b; --muted: #52525b; --line: #d4d4d8; --paper: #f8f8f6; --card: #ffffff;
+    --accent: #1f6f5b; --accent-soft: #e6f4f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f4f4f5; --muted: #a1a1aa; --line: #2e323c; --paper: #0f1117; --card: #161922; --accent: #2dd4bf; --accent-soft: #132a27; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: var(--paper); }
+  header, main { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 28px 0 10px; font-size: 17px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  p { margin: 8px 0 12px; color: var(--muted); }
+  a.btn { display: inline-block; padding: 7px 14px; border-radius: 6px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 13.5px; }
+  @media (prefers-color-scheme: dark) { a.btn { color: #0b1412; } }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 18px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .card strong { display: block; font-size: 20px; color: var(--accent); }
+  .card span { font-size: 13px; color: var(--muted); }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow: auto; font: 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 20px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .win { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>S3 v1.1.0 — Docs &amp; Benchmarks</h1>
+    <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked e geração nativa x86-64 / AVX2 / WebAssembly.</p>
+  </div>
+  <a class="btn" href="index.html">← Abrir Playground</a>
+</header>
+<main>
+  <div class="cards">
+    <div class="card"><strong>6 / 6</strong><span>Kernels C-ABI com 0 regressões vs GCC -O1 e Rust -O1</span></div>
+    <div class="card"><strong>2,3 – 3,1 KB</strong><span>ELF <code>.so</code> x86-64 (4,8×–6,5× menor que GCC -O1)</span></div>
+    <div class="card"><strong>5 / 5 AVX2</strong><span>Mais rápido que GCC -O2 -mavx2 em 4.096 f64</span></div>
+    <div class="card"><strong>417 B .wasm</strong><span>Módulos WebAssembly reais rodando direto no browser</span></div>
+  </div>
+
+  <h2>Guia rápido da sintaxe S3 (V0.6)</h2>
+  <p>Tipos numéricos explícitos (<code>trit</code> em [-1, 1], <code>tryte</code> em [-364, 364], <code>i64</code> checked e <code>f64</code> IEEE-754 estrito). Nenhum inteiro estoura silenciosamente.</p>
+  <pre>fn soma_pares(limite: i64) -&gt; i64:
+    mut total: i64 = 0
+    for i: i64 in 0..limite:
+        if i == 2:
+            continue
+        if i &gt;= 8 and total &gt; 10:
+            break
+        total += i * 2
+    return total
+
+fn main() -&gt; i64:
+    mut res: i64 = soma_pares(12)
+    res -= 4
+    res *= 2
+    return res</pre>
+
+  <h2>Benchmark Nativo C-ABI — 6 Kernels (S3 vs GCC 13.3 -O1 e Rust 1.100.1 -O1)</h2>
+  <p>Medição in-process via C ABI no Linux x86-64 (WSL, 21 amostras pareadas, 6/6 paridade bit-a-bit, orçamento exato de instruções e aritmética checked ativos).</p>
+  <table>
+    <thead>
+      <tr><th>Kernel</th><th class="num">vs GCC -O1</th><th class="num">vs Rust -O1</th><th class="num">S3 ELF .so</th><th class="num">GCC ELF .so</th><th class="num">.rodata</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>geometry.point-radius-reduction</code></td><td class="num win">1,00× (NEUTRAL)</td><td class="num win">1,00× (NEUTRAL)</td><td class="num">2.496 B</td><td class="num">15.112 B</td><td class="num">480 B</td></tr>
+      <tr><td><code>runtime.array.sum.tryte</code></td><td class="num win">0,44× (2,29×+)</td><td class="num win">1,05× (NEUTRAL)</td><td class="num">2.408 B</td><td class="num">15.488 B</td><td class="num">476 B</td></tr>
+      <tr><td><code>runtime.array.copy.tryte</code></td><td class="num win">1,00× (NEUTRAL)</td><td class="num win">1,00× (NEUTRAL)</td><td class="num">2.408 B</td><td class="num">15.112 B</td><td class="num">476 B</td></tr>
+      <tr><td><code>runtime.scalar.branch.i64</code></td><td class="num win">1,00× (NEUTRAL)</td><td class="num win">1,00× (NEUTRAL)</td><td class="num">3.104 B</td><td class="num">15.112 B</td><td class="num">771 B</td></tr>
+      <tr><td><code>science.similarity-distance</code></td><td class="num win">0,86× (1,16×+)</td><td class="num win">1,00× (NEUTRAL)</td><td class="num">2.688 B</td><td class="num">15.560 B</td><td class="num">462 B</td></tr>
+      <tr><td><code>science.statistics-variance</code></td><td class="num win">0,15× (6,83×+)</td><td class="num">1,04× (INDET.)</td><td class="num">2.368 B</td><td class="num">15.560 B</td><td class="num">438 B</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Benchmark SIMD AVX2 — Arrays de 4.096 f64 (S3 vs GCC -O2/-O3 e Rust -O2)</h2>
+  <p>Auto-vetorização automática AVX2 (4× f64) com fallback SSE2, CPUID em cache <code>.bss</code> e hoisting de orçamento para passos 2 e 4 (31 amostras pareadas, paridade bit-a-bit).</p>
+  <table>
+    <thead>
+      <tr><th>Kernel (N = 4.096 f64)</th><th class="num">S3 O1 AVX2</th><th class="num">vs GCC -O2 -mavx2</th><th class="num">vs GCC -O3 -mavx2</th><th class="num">vs Rust -O2 +avx2</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>vec_add</code></td><td class="num">7,20 µs</td><td class="num win">0,83× (1,21×+)</td><td class="num">1,06×</td><td class="num">1,07×</td></tr>
+      <tr><td><code>vec_sub</code></td><td class="num">4,60 µs</td><td class="num win">0,81× (1,24×+)</td><td class="num">1,05×</td><td class="num win">0,96× (mais rápido)</td></tr>
+      <tr><td><code>vec_mul</code></td><td class="num">5,70 µs</td><td class="num win">0,78× (1,28×+)</td><td class="num">1,06×</td><td class="num">1,02×</td></tr>
+      <tr><td><code>vec_scale</code></td><td class="num">5,00 µs</td><td class="num win">0,81× (1,24×+)</td><td class="num win">1,00× (empate)</td><td class="num win">0,96× (mais rápido)</td></tr>
+      <tr><td><code>vec_axpy</code></td><td class="num">4,20 µs</td><td class="num win">0,81× (1,24×+)</td><td class="num">1,02×</td><td class="num">1,02×</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Pipeline do compilador</h2>
+  <pre>Source S3 (V0.6) → Lexer/Parser → Semantic Analysis → Typed IR → Verifier
+    → CFG / SSA / O1 (Leaf Inline, Unroll, SROA, Constant CSE, AVX2 Auto-Vec)
+    → S3 Assembly (.s3asm 0.6.0)
+        ├── Emulador determinístico (diagnósticos com linha/coluna)
+        ├── WebAssembly Core (.wasm executável no browser via WebAssembly.instantiate)
+        └── Backend nativo Linux x86-64 ELF (.so / executável -nostdlib)</pre>
+</main>
+</body>
+</html>

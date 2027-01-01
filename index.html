@@ -3,60 +3,261 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 playground</title>
-<meta name="claude:search" content="Página que compila e roda programas da linguagem S3 no navegador. A pessoa escolhe um exemplo ou escreve código, aperta Rodar e vê o resultado e o assembly do S3. Interface simples de editor com duas colunas.">
+<title>S3 Playground — Ternário Balanceado + WebAssembly</title>
+<meta name="description" content="Compile e execute programas da linguagem S3 (ternário balanceado) no navegador usando WebAssembly nativo (.wasm) ou o emulador de diagnóstico, sem servidor.">
+<meta name="claude:search" content="Página que compila e roda programas da linguagem S3 no navegador em WebAssembly nativo (.wasm) ou emulador. Editor com syntax highlighting, comparador O0 vs O1, botão de compartilhar link e download de binário .wasm.">
 <style>
-  :root { --ink: #1d1d1b; --muted: #6b6a66; --line: #d9d6cf; --paper: #fbfaf7; --accent: #2f5d50; --bad: #9b2c2c; }
+  :root {
+    --ink: #18181b;
+    --muted: #52525b;
+    --line: #d4d4d8;
+    --paper: #f8f8f6;
+    --card: #ffffff;
+    --code-bg: #ffffff;
+    --accent: #1f6f5b;
+    --accent-hover: #175747;
+    --accent-soft: #e6f4f0;
+    --bad: #b91c1c;
+    --bad-bg: #fef2f2;
+    --kw: #0f766e;
+    --ty: #7c3aed;
+    --num: #b45309;
+    --str: #15803d;
+    --cmt: #71717a;
+    --op: #be123c;
+  }
+  [data-theme="dark"] {
+    --ink: #f4f4f5;
+    --muted: #a1a1aa;
+    --line: #2e323c;
+    --paper: #0f1117;
+    --card: #161922;
+    --code-bg: #12151e;
+    --accent: #2dd4bf;
+    --accent-hover: #14b8a6;
+    --accent-soft: #132a27;
+    --bad: #f87171;
+    --bad-bg: #2a1417;
+    --kw: #5eead4;
+    --ty: #c4b5fd;
+    --num: #fbbf24;
+    --str: #86efac;
+    --cmt: #71717a;
+    --op: #fda4af;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
-  header, main { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-  header { padding-top: 28px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  header p { margin: 0; color: var(--muted); }
-  main { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 20px; padding-bottom: 40px; }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
-  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
-  select, button { font: inherit; padding: 6px 10px; border: 1px solid var(--line); background: #fff; border-radius: 4px; }
-  button.run { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button:disabled { opacity: .5; }
-  textarea, pre { width: 100%; font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
-  textarea { height: 420px; padding: 12px; resize: vertical; tab-size: 4; }
-  pre { margin: 0; padding: 12px; min-height: 60px; white-space: pre-wrap; overflow: auto; }
-  #assembly { height: 340px; color: var(--muted); }
-  #status { color: var(--muted); font-size: 13px; }
-  .error { color: var(--bad); }
-  h2 { font-size: 14px; margin: 14px 0 6px; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: var(--paper); transition: background .15s, color .15s; }
+  header, main, footer { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .brand h1 { font-size: 21px; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); letter-spacing: .02em; }
+  .brand p { margin: 0; color: var(--muted); font-size: 14px; }
+  .nav { display: flex; gap: 8px; align-items: center; }
+  .nav a, button, select { font: inherit; font-size: 13.5px; padding: 6px 11px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; text-decoration: none; cursor: pointer; }
+  .nav a:hover, button:hover:not(:disabled) { border-color: var(--accent); }
+  button.run { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  [data-theme="dark"] button.run { color: #0b1412; }
+  button.run:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; padding-top: 18px; padding-bottom: 28px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .bar { display: flex; gap: 7px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  #status { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  #status.error { color: var(--bad); }
+  .editor-wrap { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); overflow: hidden; height: 450px; }
+  .editor-wrap pre, .editor-wrap textarea {
+    position: absolute; inset: 0; margin: 0; padding: 14px 14px 14px 48px;
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    tab-size: 4; white-space: pre; overflow: auto; border: 0; width: 100%; height: 100%;
+  }
+  #gutter {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 40px; padding: 14px 6px 14px 0;
+    text-align: right; font: 13px/1.615 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted); background: var(--card); border-right: 1px solid var(--line);
+    overflow: hidden; user-select: none; pointer-events: none;
+  }
+  #highlight { pointer-events: none; color: var(--ink); z-index: 1; }
+  #source { background: transparent; color: transparent; caret-color: var(--ink); resize: none; outline: none; z-index: 2; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; gap: 8px; flex-wrap: wrap; }
+  h2 { font-size: 13.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0; }
+  .metrics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; min-height: 24px; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid transparent; }
+  .pill.neutral { background: var(--card); color: var(--muted); border-color: var(--line); font-weight: 500; }
+  pre.out { margin: 0 0 14px; padding: 12px; min-height: 58px; white-space: pre-wrap; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); font: 13.5px/1.48 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #result.error { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+  #assembly { height: 318px; }
+  .tok-kw { color: var(--kw); font-weight: 600; }
+  .tok-ty { color: var(--ty); }
+  .tok-num { color: var(--num); }
+  .tok-str { color: var(--str); }
+  .tok-cmt { color: var(--cmt); font-style: italic; }
+  .tok-op { color: var(--op); font-weight: 600; }
+  footer { border-top: 1px solid var(--line); padding: 14px 20px 26px; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  footer a { color: var(--accent); text-decoration: none; }
 </style>
 </head>
 <body>
 <header>
-  <h1>S3 playground</h1>
-  <p>Escreva um programa S3 e rode no navegador. O compilador e o emulador rodam aqui, sem servidor.</p>
+  <div class="brand">
+    <h1>S3 Playground <span class="badge">v1.1.0 · WASM</span></h1>
+    <p>Compile e execute S3 no navegador — WebAssembly nativo (<code>.wasm</code>) ou emulador de diagnóstico, sem servidor.</p>
+  </div>
+  <nav class="nav" aria-label="Navegação">
+    <a href="docs.html">Docs &amp; Benchmarks</a>
+    <button id="share" type="button" title="Copiar link compartilhável com este código">Copiar link</button>
+    <button id="download-wasm" type="button" disabled title="Baixar módulo binário .wasm compilado">Baixar .wasm</button>
+    <button id="theme" type="button" aria-label="Alternar tema">Tema</button>
+  </nav>
 </header>
 <main>
   <section>
     <div class="bar">
       <select id="example" aria-label="Exemplo"></select>
-      <select id="opt" aria-label="Otimização"><option>O0</option><option>O1</option></select>
+      <select id="opt" aria-label="Otimização"><option value="O0">O0</option><option value="O1">O1</option></select>
+      <select id="engine" aria-label="Motor de execução">
+        <option value="wasm">WebAssembly (.wasm)</option>
+        <option value="emulator">Emulador (diagnóstico)</option>
+      </select>
       <button class="run" id="run" disabled>Rodar</button>
       <span id="status">Carregando o compilador…</span>
     </div>
-    <textarea id="source" spellcheck="false" aria-label="Código S3"></textarea>
+    <div class="editor-wrap">
+      <div id="gutter" aria-hidden="true">1</div>
+      <pre id="highlight" aria-hidden="true"></pre>
+      <textarea id="source" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="Código S3"></textarea>
+    </div>
   </section>
   <section>
-    <h2>Resultado</h2>
-    <pre id="result"></pre>
-    <h2>Assembly do S3</h2>
-    <pre id="assembly"></pre>
+    <div class="panel-head">
+      <h2>Resultado</h2>
+      <span style="font-size:12px;color:var(--muted)">Atalho: Ctrl+Enter</span>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <pre class="out" id="result"></pre>
+    <div class="panel-head">
+      <h2>Assembly do S3 (.s3asm)</h2>
+      <span id="asm-meta" style="font-size:12px;color:var(--muted)"></span>
+    </div>
+    <pre class="out" id="assembly"></pre>
   </section>
 </main>
+<footer>
+  <span>S3 balanced-ternary compiler · 100% client-side (Pyodide + WebAssembly.instantiate)</span>
+  <span><a href="docs.html">Guia rápido, benchmarks x86-64/AVX2 e arquitetura →</a></span>
+</footer>
 <script>
 const $ = (id) => document.getElementById(id);
 const PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.27.8/full/";
-const PYODIDE_MB = 13.8; // pyodide.asm.wasm, python_stdlib.zip, pyodide.asm.js and the lock file of 0.27.8
+const PYODIDE_MB = 13.8;
 const GIVE_UP_SECONDS = 120;
+const WASM_FUEL = 200000n;
 let runProgram = null;
+let compileWasm = null;
+let compareO0O1 = null;
+let lastWasmBytes = null;
 let failed = false;
+
+// Theme initialization
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  $("theme").textContent = t === "dark" ? "Claro" : "Escuro";
+  try { localStorage.setItem("s3_theme", t); } catch (_) {}
+}
+const savedTheme = (() => { try { return localStorage.getItem("s3_theme"); } catch (_) { return null; } })();
+applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("theme").onclick = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+
+// Lightweight zero-dependency S3 syntax highlighter
+const S3_KW = new Set(["fn","mut","return","if","elif","else","while","for","in","break","continue","match","switch","case","and","or","not","record","enum","export","foreign","import","from","as","module","async","await","select","discard"]);
+const S3_TY = new Set(["tryte","trit","i64","f64","string","bytes","text","vector"]);
+function escHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function highlightS3(code) {
+  const tokenRe = /#[^\n]*|"(?:\\.|[^"\\])*"|\b[A-Za-z_][A-Za-z0-9_]*\b|\b\d+(?:\.\d+)?\b|[+\-*/]=|\.\.|->|[<>!=]=/g;
+  let out = "", last = 0, m;
+  while ((m = tokenRe.exec(code)) !== null) {
+    out += escHtml(code.slice(last, m.index));
+    const tok = m[0];
+    if (tok[0] === "#") out += `<span class="tok-cmt">${escHtml(tok)}</span>`;
+    else if (tok[0] === '"') out += `<span class="tok-str">${escHtml(tok)}</span>`;
+    else if (/^\d/.test(tok)) out += `<span class="tok-num">${escHtml(tok)}</span>`;
+    else if (S3_KW.has(tok)) out += `<span class="tok-kw">${escHtml(tok)}</span>`;
+    else if (S3_TY.has(tok)) out += `<span class="tok-ty">${escHtml(tok)}</span>`;
+    else if (/^[A-Za-z_]/.test(tok)) out += escHtml(tok);
+    else out += `<span class="tok-op">${escHtml(tok)}</span>`;
+    last = tokenRe.lastIndex;
+  }
+  out += escHtml(code.slice(last));
+  return out.endsWith("\n") ? out + " " : out;
+}
+function syncEditor() {
+  const val = $("source").value;
+  $("highlight").innerHTML = highlightS3(val);
+  const count = Math.max(1, val.split("\n").length);
+  let nums = "";
+  for (let i = 1; i <= count; i++) nums += i + "\n";
+  $("gutter").textContent = nums;
+}
+function syncScroll() {
+  $("highlight").scrollTop = $("source").scrollTop;
+  $("highlight").scrollLeft = $("source").scrollLeft;
+  $("gutter").scrollTop = $("source").scrollTop;
+}
+$("source").addEventListener("input", syncEditor);
+$("source").addEventListener("scroll", syncScroll);
+$("source").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("run").disabled) {
+    e.preventDefault();
+    executeCurrent();
+  } else if (e.key === "Tab") {
+    e.preventDefault();
+    const el = $("source"), s = el.selectionStart, end = el.selectionEnd;
+    el.value = el.value.slice(0, s) + "    " + el.value.slice(end);
+    el.selectionStart = el.selectionEnd = s + 4;
+    syncEditor();
+  }
+});
+
+// Shareable URL hash (#code=...)
+function encodeShare(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeShare(hash) {
+  try {
+    const m = hash.match(/code=([A-Za-z0-9_-]+)/);
+    if (!m) return null;
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (_) { return null; }
+}
+$("share").onclick = async () => {
+  const payload = encodeShare({ s: $("source").value, o: $("opt").value, e: $("engine").value });
+  const url = `${location.origin}${location.pathname}#code=${payload}`;
+  history.replaceState(null, "", "#code=" + payload);
+  try {
+    await navigator.clipboard.writeText(url);
+    $("share").textContent = "Link copiado!";
+    setTimeout(() => { $("share").textContent = "Copiar link"; }, 1800);
+  } catch (_) {
+    $("share").textContent = "URL atualizada";
+    setTimeout(() => { $("share").textContent = "Copiar link"; }, 1800);
+  }
+};
+$("download-wasm").onclick = () => {
+  if (!lastWasmBytes) return;
+  const blob = new Blob([lastWasmBytes], { type: "application/wasm" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = ($("example").value || "program").replace(/\.s3$/, "") + "-" + $("opt").value.toLowerCase() + ".wasm";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
 
 function fail(reason) {
   if (failed || runProgram) return;
@@ -64,9 +265,6 @@ function fail(reason) {
   $("status").className = "error";
   $("status").textContent = "Não carregou: " + reason;
 }
-
-// A content security policy refuses a download without rejecting Pyodide's promise, so the page
-// would wait forever; the browser does report the refusal as this event, with the blocked address.
 document.addEventListener("securitypolicyviolation", (event) => {
   fail(`o navegador bloqueou ${event.blockedURI || "um arquivo"} pela regra de segurança da página (${event.effectiveDirective}).`);
 });
@@ -81,11 +279,97 @@ function loadScript(src) {
   });
 }
 
+function setMetrics(pills) {
+  $("metrics").innerHTML = pills.map((p) => `<span class="pill ${p.cls || ""}">${escHtml(p.text)}</span>`).join("");
+}
+
+async function executeCurrent() {
+  const src = $("source").value;
+  const opt = $("opt").value;
+  const engine = $("engine").value;
+  lastWasmBytes = null;
+  $("download-wasm").disabled = true;
+
+  const cmp = compareO0O1(src).toJs({ dict_converter: Object.fromEntries });
+  const pills = [];
+  if (cmp.ok && cmp.o0_lines > 0) {
+    pills.push({ text: `O0 ${cmp.o0_lines}L → O1 ${cmp.o1_lines}L (-${cmp.reduction_pct}%)`, cls: cmp.o1_lines < cmp.o0_lines ? "" : "neutral" });
+  }
+
+  if (engine === "wasm") {
+    const compiled = compileWasm(src, opt, Number(WASM_FUEL)).toJs({ dict_converter: Object.fromEntries });
+    $("assembly").textContent = compiled.assembly || "";
+    const asmLines = compiled.assembly ? compiled.assembly.split("\n").length : 0;
+    $("asm-meta").textContent = asmLines ? `${asmLines} linhas (${opt})` : "";
+
+    if (compiled.ok && compiled.wasm_b64) {
+      const bin = atob(compiled.wasm_b64);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      lastWasmBytes = bytes;
+      $("download-wasm").disabled = false;
+      pills.unshift({ text: `WASM ${bytes.length} B` });
+      try {
+        const t0 = performance.now();
+        const { instance } = await WebAssembly.instantiate(bytes);
+        if (instance.exports.s3_set_fuel) instance.exports.s3_set_fuel(WASM_FUEL);
+        const value = instance.exports.main();
+        const elapsedMs = performance.now() - t0;
+        const rem = instance.exports.s3_remaining_fuel ? instance.exports.s3_remaining_fuel() : null;
+        if (rem !== null) pills.push({ text: `fuel: ${(WASM_FUEL - rem).toString()} ops`, cls: "neutral" });
+        pills.push({ text: `${elapsedMs.toFixed(2)} ms`, cls: "neutral" });
+        setMetrics(pills);
+        $("result").className = "out";
+        $("result").textContent = "program returned: " + value.toString();
+        return;
+      } catch (trap) {
+        // Run emulator to show exact S3 source line/column diagnostic for the trap!
+        const diag = runProgram(src, opt).toJs({ dict_converter: Object.fromEntries });
+        pills.push({ text: "WASM trap (checked)", cls: "neutral" });
+        setMetrics(pills);
+        $("result").className = "out error";
+        $("result").textContent = diag.ok ? `WebAssembly trap: ${trap.message || trap}` : diag.error;
+        return;
+      }
+    } else if (!compiled.assembly) {
+      // Compile/parse/semantic error
+      setMetrics(pills);
+      $("result").className = "out error";
+      $("result").textContent = compiled.error;
+      return;
+    } else {
+      // Valid S3 outside scalar/array WASM subset (e.g., f64/strings): seamlessly fall back to emulator.
+      pills.unshift({ text: "Fallback: Emulador", cls: "neutral" });
+    }
+  }
+
+  const t0 = performance.now();
+  const output = runProgram(src, opt).toJs({ dict_converter: Object.fromEntries });
+  const elapsedMs = performance.now() - t0;
+  pills.push({ text: `${elapsedMs.toFixed(2)} ms`, cls: "neutral" });
+  setMetrics(pills);
+  $("result").className = output.ok ? "out" : "out error";
+  $("result").textContent = output.ok ? "program returned: " + output.result : output.error;
+  $("assembly").textContent = output.assembly;
+  const asmLines = output.assembly ? output.assembly.split("\n").length : 0;
+  $("asm-meta").textContent = asmLines ? `${asmLines} linhas (${opt})` : "";
+}
+
 async function start() {
   const manifest = await (await fetch("dist/manifest.json")).json();
   for (const name of Object.keys(manifest.examples)) $("example").add(new Option(name, name));
-  $("source").value = Object.values(manifest.examples)[0];
-  $("example").onchange = () => { $("source").value = manifest.examples[$("example").value]; };
+  const shared = decodeShare(location.hash);
+  if (shared && typeof shared.s === "string") {
+    $("source").value = shared.s;
+    if (shared.o === "O0" || shared.o === "O1") $("opt").value = shared.o;
+    if (shared.e === "wasm" || shared.e === "emulator") $("engine").value = shared.e;
+  } else {
+    $("source").value = Object.values(manifest.examples)[0];
+  }
+  syncEditor();
+  $("example").onchange = () => {
+    $("source").value = manifest.examples[$("example").value];
+    syncEditor();
+  };
 
   const indexURL = manifest.pyodide_index ? new URL(manifest.pyodide_index, location.href).href : PYODIDE_CDN;
   const megabytes = manifest.pyodide_bytes ? (manifest.pyodide_bytes / 1e6).toFixed(1) : PYODIDE_MB.toFixed(1);
@@ -96,7 +380,7 @@ async function start() {
       clearInterval(timer);
       fail(`o Python do navegador (${megabytes} MB) não terminou de carregar em ${GIVE_UP_SECONDS} segundos. A conexão pode estar lenta, ou o navegador não executa WebAssembly nesta página.`);
     } else if (!failed) {
-      $("status").textContent = `Baixando o Python do navegador, cerca de ${megabytes} MB… ${seconds} s`;
+      $("status").textContent = `Baixando o Python do navegador (${megabytes} MB)… ${seconds} s`;
     }
   }, 1000);
 
@@ -104,13 +388,15 @@ async function start() {
     await loadScript(indexURL + "pyodide.js");
     const pyodide = await loadPyodide({ indexURL });
     if (failed) return;
-    $("status").textContent = "Preparando o compilador do S3…";
+    $("status").textContent = "Preparando o compilador S3 + WebAssembly…";
     const wheel = manifest.wheel_b64
       ? Uint8Array.from(atob(manifest.wheel_b64), (c) => c.charCodeAt(0))
       : new Uint8Array(await (await fetch("dist/" + manifest.wheel)).arrayBuffer());
     pyodide.unpackArchive(wheel, "wheel");
     pyodide.FS.writeFile("/home/pyodide/playground.py", await (await fetch("playground.py")).text());
     runProgram = pyodide.runPython("import playground; playground.run");
+    compileWasm = pyodide.runPython("import playground; playground.compile_wasm");
+    compareO0O1 = pyodide.runPython("import playground; playground.compare_o0_o1");
   } finally {
     clearInterval(timer);
   }
@@ -119,13 +405,7 @@ async function start() {
   $("status").textContent = `Pronto. Carregou em ${Math.round((Date.now() - started) / 1000)} s.`;
 }
 
-$("run").onclick = () => {
-  const output = runProgram($("source").value, $("opt").value).toJs({ dict_converter: Object.fromEntries });
-  $("result").className = output.ok ? "" : "error";
-  $("result").textContent = output.ok ? "program returned: " + output.result : output.error;
-  $("assembly").textContent = output.assembly;
-};
-
+$("run").onclick = () => { executeCurrent(); };
 start().catch((error) => fail(error.message || String(error)));
 </script>
 </body>
