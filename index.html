@@ -99,11 +99,12 @@
 <body>
 <header>
   <div class="brand">
-    <h1>S3 Playground <span class="badge">v1.3.0 · WASM</span></h1>
-    <p>Compile e execute S3 no navegador — WebAssembly nativo (<code>.wasm</code>) ou emulador de diagnóstico, sem servidor.</p>
+    <h1>S3 Playground <span class="badge">v1.4.0 · WASM SIMD</span></h1>
+    <p>Compile e execute S3 no navegador — WebAssembly nativo (<code>.wasm</code> / SIMD <code>v128</code>) ou emulador de diagnóstico, sem servidor.</p>
   </div>
   <nav class="nav" aria-label="Navegação">
     <button id="demo-158" type="button" title="Carregar e rodar camada de inferência ternária 1.58-bit (BitNet) em WebAssembly">Demo 1.58-bit</button>
+    <button id="demo-bitnet-block" type="button" title="Carregar e rodar Bloco Transformer BitNet b1.58 (RMSNorm + quantização tryte + pesos 2-bit + ReLU² + residual)">BitNet Block</button>
     <a href="docs.html">Docs &amp; Benchmarks</a>
     <button id="share" type="button" title="Copiar link compartilhável com este código">Copiar link</button>
     <button id="download-wasm" type="button" disabled title="Baixar módulo binário .wasm compilado">Baixar .wasm</button>
@@ -116,6 +117,7 @@
       <select id="example" aria-label="Exemplo"></select>
       <select id="opt" aria-label="Otimização"><option value="O0">O0</option><option value="O1">O1</option></select>
       <select id="engine" aria-label="Motor de execução">
+        <option value="wasm-simd">WebAssembly SIMD (v128)</option>
         <option value="wasm">WebAssembly (.wasm)</option>
         <option value="emulator">Emulador (diagnóstico)</option>
       </select>
@@ -297,8 +299,9 @@ async function executeCurrent() {
     pills.push({ text: `O0 ${cmp.o0_lines}L → O1 ${cmp.o1_lines}L (-${cmp.reduction_pct}%)`, cls: cmp.o1_lines < cmp.o0_lines ? "" : "neutral" });
   }
 
-  if (engine === "wasm") {
-    const compiled = compileWasm(src, opt, Number(WASM_FUEL)).toJs({ dict_converter: Object.fromEntries });
+  if (engine === "wasm" || engine === "wasm-simd") {
+    const useSimd = engine === "wasm-simd";
+    const compiled = compileWasm(src, opt, Number(WASM_FUEL), useSimd).toJs({ dict_converter: Object.fromEntries });
     $("assembly").textContent = compiled.assembly || "";
     const asmLines = compiled.assembly ? compiled.assembly.trimEnd().split("\n").length : 0;
     $("asm-meta").textContent = asmLines ? `${asmLines} linhas (${opt})` : "";
@@ -308,7 +311,7 @@ async function executeCurrent() {
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       lastWasmBytes = bytes;
       $("download-wasm").disabled = false;
-      pills.unshift({ text: `WASM ${bytes.length} B` });
+      pills.unshift({ text: `${useSimd ? "WASM SIMD" : "WASM"} ${bytes.length} B` });
       try {
         const t0 = performance.now();
         const { instance } = await WebAssembly.instantiate(bytes);
@@ -362,7 +365,7 @@ async function start() {
   if (shared && typeof shared.s === "string") {
     $("source").value = shared.s;
     if (shared.o === "O0" || shared.o === "O1") $("opt").value = shared.o;
-    if (shared.e === "wasm" || shared.e === "emulator") $("engine").value = shared.e;
+    if (shared.e === "wasm-simd" || shared.e === "wasm" || shared.e === "emulator") $("engine").value = shared.e;
   } else {
     $("source").value = Object.values(manifest.examples)[0];
   }
@@ -428,7 +431,80 @@ fn main() -> f64:
 $("demo-158").onclick = () => {
   $("source").value = DEMO_158_SOURCE;
   $("opt").value = "O1";
-  $("engine").value = "wasm";
+  $("engine").value = "wasm-simd";
+  syncEditor();
+  if (!$("run").disabled) executeCurrent();
+};
+
+const DEMO_BITNET_BLOCK_SOURCE = `# Bloco Transformer BitNet b1.58 em WebAssembly (.wasm)
+# RMSNorm + quantizacao online tryte + pesos 2-bit (i64_and/i64_shr) + ReLU^2 + residual
+fn sqrt_nr(v: f64) -> f64:
+    mut g: f64 = v * 0.5 + 0.5
+    for it: i64 in 0..16:
+        g = 0.5 * (g + v / g)
+    return g
+
+fn quant_tryte(v: f64) -> i64:
+    mut a: f64 = v
+    if a < 0.0:
+        a = 0.0 - a
+    mut q: i64 = 0
+    if a >= 256.0:
+        q += 256
+        a -= 256.0
+    if a >= 128.0:
+        q += 128
+        a -= 128.0
+    if a >= 64.0:
+        q += 64
+        a -= 64.0
+    if a >= 32.0:
+        q += 32
+        a -= 32.0
+    if a >= 16.0:
+        q += 16
+        a -= 16.0
+    if a >= 8.0:
+        q += 8
+        a -= 8.0
+    if a >= 4.0:
+        q += 4
+        a -= 4.0
+    if a >= 2.0:
+        q += 2
+        a -= 2.0
+    if a >= 1.0:
+        q += 1
+    if v < 0.0:
+        return 0 - q
+    return q
+
+fn bitnet_block_step(x0: f64, x1: f64, x2: f64, x3: f64) -> f64:
+    inv_rms: f64 = 1.0 / sqrt_nr((x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3) / 4.0 + 0.000001)
+    q: i64[4] = [quant_tryte(x0 * inv_rms * 180.0), quant_tryte(x1 * inv_rms * 180.0), quant_tryte(x2 * inv_rms * 180.0), quant_tryte(x3 * inv_rms * 180.0)]
+    mut w_gate: i64 = 98
+    mut w_up: i64 = 166
+    mut g_acc: i64 = 0
+    mut u_acc: i64 = 0
+    for b: i64 in 0..4:
+        g_acc += (i64_and(w_gate, 3) - 1) * q[b]
+        u_acc += (i64_and(w_up, 3) - 1) * q[b]
+        w_gate = i64_shr(w_gate, 2)
+        w_up = i64_shr(w_up, 2)
+    g: f64 = to_f64(g_acc) / 180.0
+    u: f64 = to_f64(u_acc) / 180.0
+    mut act: f64 = 0.0
+    if g > 0.0:
+        act = g * g * u
+    return x0 + act * 0.25
+
+fn main() -> f64:
+    return bitnet_block_step(1.2, -0.8, 0.6, -0.4)
+`;
+$("demo-bitnet-block").onclick = () => {
+  $("source").value = DEMO_BITNET_BLOCK_SOURCE;
+  $("opt").value = "O1";
+  $("engine").value = "wasm-simd";
   syncEditor();
   if (!$("run").disabled) executeCurrent();
 };

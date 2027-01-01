@@ -39,6 +39,7 @@ def compile_wasm(
     source: str,
     optimization: str = "O0",
     fuel: int = MAX_INSTRUCTIONS,
+    enable_simd: bool = False,
 ) -> dict[str, object]:
     """Compile S3 source to an executable WebAssembly Core (.wasm) binary for browser execution."""
     try:
@@ -62,6 +63,8 @@ def compile_wasm(
             optimization=optimization,
             instruction_limit=int(fuel),
             allow_i64_arrays=True,
+            allow_packed_slices=True,
+            enable_simd=bool(enable_simd),
         )
     except Exception as error:
         return {
