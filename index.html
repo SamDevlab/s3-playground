@@ -72,8 +72,8 @@
   }
   #gutter {
     position: absolute; left: 0; top: 0; bottom: 0; width: 40px; padding: 14px 6px 14px 0;
-    text-align: right; font: 13px/1.615 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: var(--muted); background: var(--card); border-right: 1px solid var(--line);
+    text-align: right; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre; color: var(--muted); background: var(--card); border-right: 1px solid var(--line);
     overflow: hidden; user-select: none; pointer-events: none;
   }
   #highlight { pointer-events: none; color: var(--ink); z-index: 1; }
@@ -299,7 +299,7 @@ async function executeCurrent() {
   if (engine === "wasm") {
     const compiled = compileWasm(src, opt, Number(WASM_FUEL)).toJs({ dict_converter: Object.fromEntries });
     $("assembly").textContent = compiled.assembly || "";
-    const asmLines = compiled.assembly ? compiled.assembly.split("\n").length : 0;
+    const asmLines = compiled.assembly ? compiled.assembly.trimEnd().split("\n").length : 0;
     $("asm-meta").textContent = asmLines ? `${asmLines} linhas (${opt})` : "";
 
     if (compiled.ok && compiled.wasm_b64) {
@@ -350,7 +350,7 @@ async function executeCurrent() {
   $("result").className = output.ok ? "out" : "out error";
   $("result").textContent = output.ok ? "program returned: " + output.result : output.error;
   $("assembly").textContent = output.assembly;
-  const asmLines = output.assembly ? output.assembly.split("\n").length : 0;
+  const asmLines = output.assembly ? output.assembly.trimEnd().split("\n").length : 0;
   $("asm-meta").textContent = asmLines ? `${asmLines} linhas (${opt})` : "";
 }
 
