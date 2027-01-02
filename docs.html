@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 v1.5.0 — Documentação Rápida e Benchmarks Reais</title>
+<title>S3 v1.6.0 — Documentação Rápida e Benchmarks Reais</title>
 <meta name="description" content="Guia rápido da linguagem S3 (ternário balanceado), pipeline do compilador, benchmarks nativos Linux x86-64/AVX2 contra GCC e Rust, e compilação WebAssembly.">
 <style>
   :root {
@@ -37,8 +37,8 @@
 <body>
 <header>
   <div>
-    <h1>S3 v1.5.0 — Docs &amp; Benchmarks</h1>
-    <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked, AVX2, WebAssembly SIMD (<code>v128</code>) e Transformer Causal BitNet b1.58.</p>
+    <h1>S3 v1.6.0 — Docs &amp; Benchmarks</h1>
+    <p style="margin:2px 0 0">Linguagem de sistemas baseada em ternário balanceado, semântica checked, micro-kernel 2D 4-linhas BitNet 2-bit, SIMD <code>f64</code> e Transformer Causal BitNet b1.58.</p>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn" href="bitnet.html">BitNet LLM ao vivo</a>
@@ -47,38 +47,37 @@
 </header>
 <main>
   <div class="cards">
-    <div class="card"><strong>2.381 / 3.331 tok/s</strong><span>Mini-LLM BitNet b1.58 completo (WASM SIMD / AVX2, 80 KB 2-bit)</span></div>
-    <div class="card"><strong>575 / 921 tok/s</strong><span>Transformer 4L 2,62M trits (640 KB 2-bit): 2,58× JS · 2,63× NumPy</span></div>
-    <div class="card"><strong>0,086 ms (96× vs JS)</strong><span>WebAssembly SIMD <code>v128</code> em 1024²/2048² (18,6× vs JS Number)</span></div>
+    <div class="card"><strong>11.843 tok/s (0,084 ms)</strong><span>Mini-LLM BitNet b1.58 em 31,2 KB WASM SIMD (5,0× vs v1.5.0 · 7,5× NumPy)</span></div>
+    <div class="card"><strong>2.282 tok/s (0,438 ms)</strong><span>Transformer 4L 2,62M trits (640 KB 2-bit): 8,75× JS · 7,05× NumPy</span></div>
+    <div class="card"><strong>1.704 tok/s (16× GCC)</strong><span>Bloco FFN BitNet d1024→2048 (6,3M trits): 16,1× GCC -O3 · 12,1× JS</span></div>
     <div class="card"><strong>s3 demo-bitnet</strong><span><code>pip install s3-bootstrap</code> · reproduza em 1 comando na sua máquina</span></div>
   </div>
 
-  <h2>S3 v1.5.0 — Transformer Causal BitNet b1.58 Completo (KV-Cache + Atenção Multi-Head)</h2>
-  <p>Um único código S3 de 260 linhas (<code>bitnet_transformer_lm.s3</code>) compila para WebAssembly SIMD <code>v128</code> (<code>34,2 KB .wasm</code>, zero imports) e Linux x86-64 AVX2 (<code>114 KB .so</code>), rodando geração autoregressiva com KV-Cache, softmax determinístico, quantização online <code>tryte</code> e projeções 2-bit <code>Q/K/V/O/Gate/Up/Down</code> (paridade &le; 2,53&times;10<sup>&minus;14</sup>). <a href="bitnet.html"><strong>Testar ao vivo no navegador →</strong></a></p>
+  <h2>S3 v1.6.0 — Transformer Causal BitNet b1.58 Completo (Micro-Kernel 2D 4-Linhas + SIMD <code>f64</code>)</h2>
+  <p>Um único código S3 (<code>bitnet_transformer_lm.s3</code>) compila para WebAssembly SIMD <code>v128</code> (<code>31,2 KB .wasm</code>, zero imports) e Linux x86-64 AVX2 (<code>105 KB .so</code>), usando <code>sqrt</code>/<code>f64_trunc_i64</code> nativos, micro-kernel 2D 4-linhas BitNet 2-bit (<code>mul14 &gt;&gt; 14</code> + <code>&minus;sum(x)</code>) e SIMD <code>f64</code> Dot/AXPY na Atenção Causal e LM Head (paridade &le; 2,35&times;10<sup>&minus;14</sup>). <a href="bitnet.html"><strong>Testar ao vivo no navegador →</strong></a></p>
   <table>
     <thead>
       <tr><th>Modelo (pesos 2-bit vs f64)</th><th>Implementação</th><th class="num">ms / token</th><th class="num">tokens / s</th><th class="num">vs NumPy</th><th class="num">vs JS 2-bit</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code>)</td><td class="num win">0,300 ms</td><td class="num win">3.331 tok/s</td><td class="num win">2,20×</td><td class="num win">1,84×</td></tr>
-      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>34,2 KB</code>)</td><td class="num win">0,420 ms</td><td class="num win">2.381 tok/s</td><td class="num win">1,57×</td><td class="num win">1,31×</td></tr>
-      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code>)</td><td class="num win">1,086 ms</td><td class="num win">921 tok/s</td><td class="num win">2,63×</td><td class="num win">4,14×</td></tr>
-      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>34,2 KB</code>)</td><td class="num win">1,739 ms</td><td class="num win">575 tok/s</td><td class="num win">1,64×</td><td class="num win">2,58×</td></tr>
-      <tr><td><code>bitnet_4L_d256</code> (referências)</td><td>NumPy <code>f64</code> / JS 2-bit (V8)</td><td class="num">2,86 / 4,49 ms</td><td class="num">350 / 223 tok/s</td><td class="num">1,00×</td><td class="num">—</td></tr>
+      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>31,2 KB</code>)</td><td class="num win">0,084 ms</td><td class="num win">11.843 tok/s</td><td class="num win">7,54×</td><td class="num win">5,78×</td></tr>
+      <tr><td><code>s3_mini_2L_d128</code> (327K · 80 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> via ctypes / C)</td><td class="num win">0,123 / 0,061 ms</td><td class="num win">8.141 / 16.340 tok/s</td><td class="num win">5,18× / 10,4×</td><td class="num win">3,98× / 8,0×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>31,2 KB</code>)</td><td class="num win">0,438 ms</td><td class="num win">2.282 tok/s</td><td class="num win">7,05×</td><td class="num win">8,75×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (2,62M · 640 KB 2-bit)</td><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> via ctypes / C)</td><td class="num win">0,441 / 0,313 ms</td><td class="num win">2.268 / 3.196 tok/s</td><td class="num win">7,01× / 9,9×</td><td class="num win">8,70× / 12,3×</td></tr>
+      <tr><td><code>bitnet_4L_d256</code> (referências)</td><td>NumPy <code>f64</code> / JS 2-bit (V8)</td><td class="num">3,09 / 3,84 ms</td><td class="num">324 / 261 tok/s</td><td class="num">1,00×</td><td class="num">—</td></tr>
     </tbody>
   </table>
 
-  <h2>S3 v1.4.0 — WebAssembly SIMD (<code>v128</code>) &amp; Bloco Transformer BitNet b1.58</h2>
-  <p>Campanha pareada de 31 amostras (Node <code>v24.21.0</code>, GCC 13.3 <code>-O3 -march=native</code>, NumPy 2.5.5, paridade numérica &le; 3,55&times;10<sup>&minus;15</sup> e contabilidade exata de fuel). Um único código S3 (<code>bitnet_transformer_block.s3</code>) compila para Linux x86-64 AVX2 (<code>.so</code> 44,3 KB) e WebAssembly SIMD <code>v128</code> (<code>.wasm</code> 18,9 KB).</p>
+  <h2>S3 v1.6.0 — WebAssembly SIMD (<code>v128</code>) &amp; Bloco Transformer BitNet b1.58 (FFN)</h2>
+  <p>Campanha pareada de 21 amostras (Node <code>v24.21.0</code>, GCC 13.3 <code>-O3 -march=native</code>, NumPy 2.5.5, paridade <code>0,0</code> vs NumPy no FFN e contabilidade exata de fuel). O mesmo <code>bitnet_transformer_block.s3</code> compila para Linux x86-64 AVX2 (<code>46,6 KB .so</code>) e WebAssembly SIMD <code>v128</code> (<code>20,6 KB .wasm</code>).</p>
   <table>
     <thead>
       <tr><th>WASM SIMD <code>v128</code> (Node v24)</th><th>Layout / Alvo</th><th class="num">1024×1024</th><th class="num">2048×2048</th><th class="num">vs JS BigInt</th><th>vs JS Number / Escalar</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>js_bigint</code> / <code>js_number</code></td><td>JS V8 (referências)</td><td class="num">7,63 / 1,56 ms</td><td class="num">32,01 / 6,17 ms</td><td class="num">1,00×</td><td>Referências JavaScript</td></tr>
-      <tr><td><code>wasm_simd_trit_mul</code></td><td><code>&amp;[trit]</code> × <code>&amp;[tryte]</code> <code>v128</code></td><td class="num win">0,086 ms</td><td class="num win">0,332 ms</td><td class="num win">88,6× – 96,3×</td><td class="win">18,1×–18,6× JS Number · 9,7× WASM escalar</td></tr>
-      <tr><td><code>wasm_simd_trit_match</code></td><td><code>match</code> ternário <code>v128</code></td><td class="num win">0,127 ms</td><td class="num win">0,441 ms</td><td class="num win">60,2× – 72,6×</td><td class="win">12,3×–14,0× JS Number · fuel exato</td></tr>
-      <tr><td><code>wasm_simd_bitnet2b</code></td><td><strong>2-bit real</strong> (32 trits/i64, <code>v128</code>)</td><td class="num win">0,115 ms</td><td class="num win">0,415 ms</td><td class="num win">66,3× – 77,2×</td><td class="win">13,6×–14,9× JS Number · 44,7× WASM escalar</td></tr>
+      <tr><td><code>js_bigint</code> / <code>js_number</code></td><td>JS V8 (referências)</td><td class="num">8,49 / 1,58 ms</td><td class="num">38,06 / 6,12 ms</td><td class="num">1,00×</td><td>Referências JavaScript</td></tr>
+      <tr><td><code>wasm_simd_trit_mul</code></td><td><code>&amp;[trit]</code> × <code>&amp;[tryte]</code> <code>v128</code></td><td class="num win">0,095 ms</td><td class="num win">0,347 ms</td><td class="num win">89,7× – 109,7×</td><td class="win">16,6×–17,6× JS Number · 8,8× WASM escalar</td></tr>
+      <tr><td><code>wasm_simd_bitnet2b</code> (2D 4-row)</td><td><strong>2-bit real</strong> (32 trits/i64, <code>v128</code>)</td><td class="num win">0,098 ms</td><td class="num win">0,434 ms</td><td class="num win">86,2× – 87,7×</td><td class="win">16,0× JS Number · 49,3× WASM escalar</td></tr>
     </tbody>
   </table>
 
@@ -87,11 +86,11 @@
       <tr><th>Bloco Transformer BitNet b1.58 (FFN)</th><th>Configuração (pesos 2-bit vs f64)</th><th class="num">Mediana</th><th class="num">Throughput</th><th class="num">vs GCC -O3</th><th>vs NumPy / JS</th></tr>
     </thead>
     <tbody>
-      <tr><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>.wasm</code> 18,9 KB)</td><td><code>d512 → ff1024</code> (1,57M · 384 KB)</td><td class="num win">0,403 ms</td><td class="num win">2.483 tok/s</td><td class="num win">5,56×</td><td class="win">1,92× NumPy · 4,86× JS 2-bit</td></tr>
-      <tr><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> 44,3 KB)</td><td><code>d512 → ff1024</code> (1,57M · 384 KB)</td><td class="num win">0,466 ms</td><td class="num win">2.145 tok/s</td><td class="num win">4,81×</td><td class="win">1,66× NumPy · 4,20× JS 2-bit</td></tr>
-      <tr><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>.wasm</code> 18,9 KB)</td><td><code>d1024 → ff2048</code> (6,29M · 1,5 MB)</td><td class="num win">1,061 ms</td><td class="num win">943 tok/s</td><td class="num win">8,23×</td><td class="win">2,51× NumPy · 6,19× JS 2-bit</td></tr>
-      <tr><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> 44,3 KB)</td><td><code>d1024 → ff2048</code> (6,29M · 1,5 MB)</td><td class="num win">1,429 ms</td><td class="num win">700 tok/s</td><td class="num win">6,11×</td><td class="win">1,86× NumPy · 4,59× JS 2-bit</td></tr>
-      <tr><td>NumPy <code>f64</code> / JS 2-bit / GCC <code>-O3</code></td><td><code>d1024 → ff2048</code> (referências)</td><td class="num">2,66 / 6,56 / 8,73 ms</td><td class="num">376 / 152 / 115 tok/s</td><td class="num">—</td><td>Referências (paridade &le; 3,55e-15)</td></tr>
+      <tr><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>.wasm</code> 20,6 KB)</td><td><code>d512 → ff1024</code> (1,57M · 384 KB)</td><td class="num win">0,196 ms</td><td class="num win">5.112 tok/s</td><td class="num win">12,82×</td><td class="win">4,87× NumPy · 10,81× JS 2-bit</td></tr>
+      <tr><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> 46,6 KB)</td><td><code>d512 → ff1024</code> (1,57M · 384 KB)</td><td class="num win">0,315 ms</td><td class="num win">3.176 tok/s</td><td class="num win">7,96×</td><td class="win">3,02× NumPy · 6,71× JS 2-bit</td></tr>
+      <tr><td><strong>S3 WASM SIMD <code>v128</code></strong> (<code>.wasm</code> 20,6 KB)</td><td><code>d1024 → ff2048</code> (6,29M · 1,5 MB)</td><td class="num win">0,587 ms</td><td class="num win">1.704 tok/s</td><td class="num win">16,08×</td><td class="win">5,50× NumPy · 12,05× JS 2-bit</td></tr>
+      <tr><td><strong>S3 Native x86-64 AVX2</strong> (<code>.so</code> 46,6 KB)</td><td><code>d1024 → ff2048</code> (6,29M · 1,5 MB)</td><td class="num win">0,971 ms</td><td class="num win">1.030 tok/s</td><td class="num win">9,72×</td><td class="win">3,32× NumPy · 7,28× JS 2-bit</td></tr>
+      <tr><td>NumPy <code>f64</code> / JS 2-bit / GCC <code>-O3</code></td><td><code>d1024 → ff2048</code> (referências)</td><td class="num">3,23 / 7,07 / 9,44 ms</td><td class="num">310 / 141 / 106 tok/s</td><td class="num">—</td><td>Referências (paridade 0,0 vs NumPy)</td></tr>
     </tbody>
   </table>
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 v1.5.0 — Mini-LLM BitNet b1.58 ao vivo em WebAssembly SIMD (v128)</title>
+<title>S3 v1.6.0 — Mini-LLM BitNet b1.58 ao vivo em WebAssembly SIMD (v128)</title>
 <meta name="description" content="Transformer causal BitNet b1.58 completo (KV-Cache + Atenção Multi-Head + pesos 2-bit empacotados) escrito em S3 puro, compilado para WebAssembly SIMD (v128) e gerando código S3 ao vivo no navegador, sem servidor.">
 <style>
   :root {
@@ -65,7 +65,7 @@
 <body>
 <header>
   <div>
-    <h1>S3 BitNet b1.58 Mini-LLM <span class="badge">v1.5.0 · WASM SIMD v128</span></h1>
+    <h1>S3 BitNet b1.58 Mini-LLM <span class="badge">v1.6.0 · WASM SIMD v128</span></h1>
     <p>Transformer causal completo (KV-Cache + Atenção Multi-Head + 2-bit BitNet) escrito em S3 puro, rodando 100% no navegador em <code>.wasm</code> sem servidor.</p>
   </div>
   <nav class="nav" aria-label="Navegação">
@@ -76,7 +76,7 @@
 </header>
 <main>
   <div class="cards">
-    <div class="card"><strong id="card-wasm">34 KB .wasm</strong><span>Compilado de <code>bitnet_transformer_lm.s3</code> (0 dependências)</span></div>
+    <div class="card"><strong id="card-wasm">31 KB .wasm</strong><span>Compilado de <code>bitnet_transformer_lm.s3</code> (0 dependências)</span></div>
     <div class="card"><strong id="card-weights">80 KB (2-bit)</strong><span>327.680 pesos ternários <code>{-1,0,+1}</code> (32× menor que f64)</span></div>
     <div class="card"><strong id="card-tps">—</strong><span>Velocidade ao vivo na sua CPU (S3 WASM SIMD <code>v128</code>)</span></div>
     <div class="card"><strong id="card-speedup">—</strong><span>Ganho real ao vivo vs JavaScript 2-bit no mesmo modelo</span></div>
@@ -128,7 +128,7 @@
   </section>
 </main>
 <footer>
-  <span>S3 v1.5.0 · 100% client-side (zero Pyodide, zero servidor — apenas <code>bitnet_transformer_lm.wasm</code> + pesos 2-bit <code>S3BN</code>)</span>
+  <span>S3 v1.6.0 · 100% client-side (zero Pyodide, zero servidor — apenas <code>bitnet_transformer_lm.wasm</code> + pesos 2-bit <code>S3BN</code>)</span>
   <span><a href="https://github.com/SamDevlab/s3-language">GitHub SamDevlab/s3-language</a> · <a href="https://pypi.org/project/s3-bootstrap/">PyPI s3-bootstrap</a></span>
 </footer>
 <script>
@@ -393,17 +393,22 @@ function runGenerate() {
 
 function runBenchmark() {
   const seqN = 64;
-  // Warmup + parity check
+  // Warmup (2 full 64-token passes for JIT tier-up) + exact logit parity check
   let tokW = 12, tokJ = 12, maxErr = 0.0;
-  for (let pos = 0; pos < 16; pos++) {
-    const lw = wasmStep(tokW, pos), lj = jsStep(tokJ, pos);
-    for (let v = 0; v < model.vocabSize; v++) {
-      const e = Math.abs(lw[v] - lj[v]);
-      if (e > maxErr) maxErr = e;
+  for (let w = 0; w < 2; w++) {
+    tokW = 12; tokJ = 12;
+    for (let pos = 0; pos < seqN; pos++) {
+      const lw = wasmStep(tokW, pos), lj = jsStep(tokJ, pos);
+      if (w === 0 && pos < 16) {
+        for (let v = 0; v < model.vocabSize; v++) {
+          const e = Math.abs(lw[v] - lj[v]);
+          if (e > maxErr) maxErr = e;
+        }
+      }
+      tokW = sampleLogits(lw, 0); tokJ = sampleLogits(lj, 0);
     }
-    tokW = sampleLogits(lw, 0); tokJ = sampleLogits(lj, 0);
   }
-  const reps = 5;
+  const reps = 9;
   const wSamples = [], jSamples = [];
   for (let r = 0; r < reps; r++) {
     let t = 12, t0 = performance.now();
