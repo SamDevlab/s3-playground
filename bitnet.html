@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>S3 v1.6.0 — Mini-LLM BitNet b1.58 ao vivo em WebAssembly SIMD (v128)</title>
+<title>S3 v1.7.0 — Mini-LLM BitNet b1.58 ao vivo em WebAssembly SIMD (v128)</title>
 <meta name="description" content="Transformer causal BitNet b1.58 completo (KV-Cache + Atenção Multi-Head + pesos 2-bit empacotados) escrito em S3 puro, compilado para WebAssembly SIMD (v128) e gerando código S3 ao vivo no navegador, sem servidor.">
 <style>
   :root {
@@ -65,7 +65,7 @@
 <body>
 <header>
   <div>
-    <h1>S3 BitNet b1.58 Mini-LLM <span class="badge">v1.6.0 · WASM SIMD v128</span></h1>
+    <h1>S3 BitNet b1.58 Mini-LLM <span class="badge">v1.7.0 · WASM SIMD v128</span></h1>
     <p>Transformer causal completo (KV-Cache + Atenção Multi-Head + 2-bit BitNet) escrito em S3 puro, rodando 100% no navegador em <code>.wasm</code> sem servidor.</p>
   </div>
   <nav class="nav" aria-label="Navegação">
@@ -76,7 +76,7 @@
 </header>
 <main>
   <div class="cards">
-    <div class="card"><strong id="card-wasm">31 KB .wasm</strong><span>Compilado de <code>bitnet_transformer_lm.s3</code> (0 dependências)</span></div>
+    <div class="card"><strong id="card-wasm">33 KB .wasm</strong><span>Compilado de <code>bitnet_transformer_lm.s3</code> (0 dependências · 0 dispatchers)</span></div>
     <div class="card"><strong id="card-weights">80 KB (2-bit)</strong><span>327.680 pesos ternários <code>{-1,0,+1}</code> (32× menor que f64)</span></div>
     <div class="card"><strong id="card-tps">—</strong><span>Velocidade ao vivo na sua CPU (S3 WASM SIMD <code>v128</code>)</span></div>
     <div class="card"><strong id="card-speedup">—</strong><span>Ganho real ao vivo vs JavaScript 2-bit no mesmo modelo</span></div>
@@ -101,7 +101,7 @@
         <button id="btn-bench" disabled>Comparar S3 WASM vs JS</button>
       </div>
       <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">
-        Arquitetura: 2 camadas · <code>d_model=128</code> · 4 cabeças · <code>d_ff=256</code> · quantização online para <code>tryte [-364..+364]</code> · projeções <code>Q/K/V/O/Gate/Up/Down</code> em BitNet 2-bit (32 trits/<code>i64</code>) com <code>i32x4.dot_i16x8_s</code>.
+        Arquitetura: 2 camadas · <code>d_model=128</code> · 4 cabeças · <code>d_ff=256</code> · quantização online SIMD para <code>tryte [-364..+364]</code> · projeções fundidas <code>Q+K+V</code> / <code>Gate+Up</code> em BitNet 2-bit (32 trits/<code>i64</code>) com <code>i32x4.dot_i16x8_s</code> + LM Head 4-linhas <code>f64x2</code> (0 dispatchers).
       </p>
     </section>
 
@@ -128,7 +128,7 @@
   </section>
 </main>
 <footer>
-  <span>S3 v1.6.0 · 100% client-side (zero Pyodide, zero servidor — apenas <code>bitnet_transformer_lm.wasm</code> + pesos 2-bit <code>S3BN</code>)</span>
+  <span>S3 v1.7.0 · 100% client-side (zero Pyodide, zero servidor — apenas <code>bitnet_transformer_lm.wasm</code> + pesos 2-bit <code>S3BN</code>)</span>
   <span><a href="https://github.com/SamDevlab/s3-language">GitHub SamDevlab/s3-language</a> · <a href="https://pypi.org/project/s3-bootstrap/">PyPI s3-bootstrap</a></span>
 </footer>
 <script>
